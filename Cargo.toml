@@ -7,9 +7,9 @@ description = "A desktop virtual pet TUI application inspired by Digivices and T
 license = "MIT"
 
 [dependencies]
-# TUI dependencies will be added in later tasks
-# ratatui = "0.26"
-# crossterm = "0.27"
+# TUI dependencies for terminal user interface
+ratatui = "0.26"
+crossterm = "0.27"
 
 # Serialization dependencies
 serde = { version = "1.0", features = ["derive"] }

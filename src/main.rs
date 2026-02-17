@@ -9,11 +9,22 @@ use std::time::Duration;
 use std::thread;
 use std::io::{self, Write};
 
+use crossterm::event::KeyCode;
+use ratatui::{
+    backend::CrosstermBackend,
+    layout::{Constraint, Direction, Layout},
+    style::{Color, Style},
+    text::{Line, Span, Text},
+    widgets::{Block, Borders, Paragraph},
+    Frame, Terminal,
+};
+
 mod evolution;
 mod pet;
 mod save;
 mod sprites;
 mod actions;
+mod terminal;
 
 use pet::Pet;
 use save::{SaveData, SaveError};
@@ -49,9 +60,25 @@ fn main() {
              save_data.pet.health, save_data.pet.happiness, save_data.pet.hunger,
              save_data.pet.energy, save_data.pet.cleanliness);
 
-    // Simple game loop that can be interrupted (Task 87 basic implementation)
-    println!("Pet is alive! Press Ctrl+C to save and exit.");
-    run_game_loop(&mut save_data);
+    // Check if we should run in TUI mode or console mode
+    let args: Vec<String> = std::env::args().collect();
+    let use_tui = args.len() > 1 && (args[1] == "--tui" || args[1] == "-t");
+
+    if use_tui {
+        println!("Starting TUI mode...");
+        println!("Press 'q' or ESC in TUI to quit.");
+        thread::sleep(Duration::from_millis(1000)); // Brief pause to read message
+
+        // Run TUI mode
+        if let Err(e) = run_tui_mode(&mut save_data) {
+            eprintln!("TUI Error: {}", e);
+        }
+    } else {
+        // Simple console game loop that can be interrupted (Task 87 basic implementation)
+        println!("Pet is alive! Press Ctrl+C to save and exit.");
+        println!("(Use --tui or -t flag to run in TUI mode)");
+        run_game_loop(&mut save_data);
+    }
 
     // Save on exit
     if let Err(e) = save_pet_on_exit(&save_data) {
@@ -107,6 +134,145 @@ fn run_game_loop(save_data: &mut SaveData) {
     if loop_count % 60 != 0 {
         println!(); // Add newline if we were printing dots
     }
+}
+
+/// Run the TUI version of the game with ratatui event loop
+fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize terminal
+    let mut terminal = terminal::init_tui()?;
+
+    // Main TUI event loop
+    loop {
+        // Draw the UI
+        terminal.draw(|f| draw_ui(f, save_data))?;
+
+        // Handle events with timeout
+        if terminal::has_event()? {
+            if let Some(key) = terminal::read_key_event()? {
+                if terminal::is_quit_key(key) {
+                    break;
+                }
+
+                // Handle other keys in future tasks
+                match key {
+                    KeyCode::Char('1') => {
+                        // Feed action placeholder - will be implemented in later tasks
+                    }
+                    KeyCode::Char('2') => {
+                        // Play action placeholder - will be implemented in later tasks
+                    }
+                    KeyCode::Char('3') => {
+                        // Train action placeholder - will be implemented in later tasks
+                    }
+                    KeyCode::Char('4') => {
+                        // Clean action placeholder - will be implemented in later tasks
+                    }
+                    KeyCode::Char('5') => {
+                        // Sleep action placeholder - will be implemented in later tasks
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Update pet periodically (every ~100ms for smooth updates)
+        thread::sleep(Duration::from_millis(100));
+
+        // Update pet stats every few seconds (simulate real-time decay)
+        static mut LAST_UPDATE: u64 = 0;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+
+        unsafe {
+            if now - LAST_UPDATE >= 5 { // Update every 5 seconds
+                save_data.pet.update(5.0 / 3600.0); // 5 seconds in hours
+                save_data.pet_state = save_data.pet.calculate_state();
+                save_data.update_timestamp();
+                LAST_UPDATE = now;
+            }
+        }
+
+        // Check for shutdown signal
+        if SHUTDOWN.load(Ordering::Relaxed) {
+            break;
+        }
+    }
+
+    // Cleanup terminal
+    terminal::cleanup_tui()?;
+    Ok(())
+}
+
+/// Draw the basic TUI interface
+fn draw_ui(f: &mut Frame, save_data: &SaveData) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .margin(1)
+        .constraints([
+            Constraint::Length(3), // Title
+            Constraint::Length(8), // Pet display area
+            Constraint::Min(5),    // Stats area
+            Constraint::Length(5), // Actions area
+        ])
+        .split(f.size());
+
+    // Title
+    let title = Paragraph::new("DigiPet - Virtual Pet TUI Application")
+        .style(Style::default().fg(Color::Cyan))
+        .block(Block::default().borders(Borders::ALL));
+    f.render_widget(title, chunks[0]);
+
+    // Pet display area (placeholder for sprite)
+    let pet_display = Paragraph::new(format!(
+        "   Pet Status: {:?}\n   Evolution: {:?}\n\n   [Pet Sprite Will Go Here]",
+        save_data.pet_state,
+        save_data.pet.evolution_stage
+    ))
+    .style(Style::default().fg(Color::Green))
+    .block(Block::default().borders(Borders::ALL).title("Pet"));
+    f.render_widget(pet_display, chunks[1]);
+
+    // Stats area
+    let stats_text = vec![
+        Line::from(vec![
+            Span::raw("Health: "),
+            Span::styled(format!("{}/100", save_data.pet.health), Style::default().fg(Color::Red)),
+        ]),
+        Line::from(vec![
+            Span::raw("Happiness: "),
+            Span::styled(format!("{}/100", save_data.pet.happiness), Style::default().fg(Color::Yellow)),
+        ]),
+        Line::from(vec![
+            Span::raw("Hunger: "),
+            Span::styled(format!("{}/100", save_data.pet.hunger), Style::default().fg(Color::Blue)),
+        ]),
+        Line::from(vec![
+            Span::raw("Energy: "),
+            Span::styled(format!("{}/100", save_data.pet.energy), Style::default().fg(Color::Magenta)),
+        ]),
+        Line::from(vec![
+            Span::raw("Cleanliness: "),
+            Span::styled(format!("{}/100", save_data.pet.cleanliness), Style::default().fg(Color::Cyan)),
+        ]),
+        Line::from(vec![
+            Span::raw("Evolution Points: "),
+            Span::styled(format!("{}", save_data.pet.evolution_points), Style::default().fg(Color::White)),
+        ]),
+    ];
+
+    let stats = Paragraph::new(Text::from(stats_text))
+        .block(Block::default().borders(Borders::ALL).title("Stats"));
+    f.render_widget(stats, chunks[2]);
+
+    // Actions area
+    let actions = Paragraph::new(
+        "Actions (Coming Soon):\n1. Feed  2. Play  3. Train  4. Clean  5. Sleep\n\nPress 'q' or ESC to quit"
+    )
+    .style(Style::default().fg(Color::White))
+    .block(Block::default().borders(Borders::ALL).title("Actions"));
+    f.render_widget(actions, chunks[3]);
 }
 
 /// Save pet state when application exits
