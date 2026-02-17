@@ -546,16 +546,18 @@ impl SaveData {
         Ok(())
     }
 
-    /// Loads pet data from the specified file path
+    /// Loads pet data from the specified file path with death detection
     ///
     /// This function reads and deserializes SaveData from a JSON file,
-    /// with comprehensive error handling.
+    /// and checks if the pet would die during offline time elapsed since last save.
+    /// If death would occur, updates the pet to dead state (health=0, state=Dead).
+    /// Does not apply other stat changes - that is handled separately.
     ///
     /// # Arguments
     /// * `file_path` - The file path to load from
     ///
     /// # Returns
-    /// * `Ok(SaveData)` if load was successful
+    /// * `Ok(SaveData)` if load was successful with death detection applied
     /// * `Err(SaveError)` if any error occurred during the load process
     #[allow(dead_code)]
     pub fn load_pet<P: AsRef<Path>>(file_path: P) -> Result<SaveData, SaveError> {
@@ -571,7 +573,23 @@ impl SaveData {
             .map_err(SaveError::from)?;
 
         // Deserialize and validate the data
-        Self::from_json(&json_data)
+        let mut save_data = Self::from_json(&json_data)?;
+
+        // Check if pet would die during offline time (death detection only)
+        let offline_hours = save_data.hours_since_last_update();
+        if offline_hours > 0.0 && save_data.pet_state != PetState::Dead {
+            // Create a temporary pet to simulate decay and check for death
+            let mut temp_pet = save_data.pet.clone();
+            let resulting_state = temp_pet.update(offline_hours);
+
+            // If the pet would die during offline time, update to dead state
+            if resulting_state == PetState::Dead {
+                save_data.pet.health = 0;
+                save_data.pet_state = PetState::Dead;
+            }
+        }
+
+        Ok(save_data)
     }
 
     /// Creates a new game by generating a fresh pet and removing any existing save file
@@ -3072,5 +3090,155 @@ mod tests {
         assert_eq!(save_data.pet.energy, 50);
         assert_eq!(save_data.pet.cleanliness, 50);
         assert_eq!(save_data.pet_state, PetState::Happy);
+    }
+
+    #[test]
+    fn test_load_pet_death_detection_during_offline_time() {
+        let mut pet = Pet::new();
+        // Set pet to have very low health so it will die during offline decay
+        pet.health = 1;
+        let mut original_save_data = SaveData::new(pet, PetState::Sad);
+
+        // Set last_updated to 10 hours ago (more than enough to kill the pet)
+        let ten_hours_ago = Utc::now() - chrono::Duration::hours(10);
+        original_save_data.last_updated = ten_hours_ago;
+        original_save_data.created_at = ten_hours_ago;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load_death_detection.json");
+
+        // Save the data with the backdated timestamp
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data using load_pet function
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Pet should be detected as dead due to offline time decay
+        assert_eq!(loaded_save_data.pet_state, PetState::Dead);
+        assert_eq!(loaded_save_data.pet.health, 0);
+
+        // Other stats should remain unchanged (only death detection, not full decay)
+        assert_eq!(loaded_save_data.pet.happiness, original_save_data.pet.happiness);
+        assert_eq!(loaded_save_data.pet.hunger, original_save_data.pet.hunger);
+        assert_eq!(loaded_save_data.pet.energy, original_save_data.pet.energy);
+        assert_eq!(loaded_save_data.pet.cleanliness, original_save_data.pet.cleanliness);
+
+        // Total lifetime should not be updated yet (that's for Task 18)
+        assert_eq!(loaded_save_data.total_lifetime_hours, original_save_data.total_lifetime_hours);
+
+        // Timestamps should be preserved (offline time still calculable)
+        assert_eq!(loaded_save_data.last_updated, original_save_data.last_updated);
+
+        // Verify offline time is still calculable
+        let offline_hours = loaded_save_data.hours_since_last_update();
+        assert!(offline_hours >= 9.9, "Offline time should still be calculable: got {}", offline_hours);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_no_death_with_moderate_offline_time() {
+        let mut pet = Pet::new();
+        // Keep pet healthy enough to survive moderate offline time
+        pet.health = 80;
+        pet.happiness = 80;
+        let mut original_save_data = SaveData::new(pet, PetState::Happy);
+
+        // Set last_updated to 2 hours ago (should survive)
+        let two_hours_ago = Utc::now() - chrono::Duration::hours(2);
+        original_save_data.last_updated = two_hours_ago;
+        original_save_data.created_at = two_hours_ago;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load_no_death.json");
+
+        // Save the data with the backdated timestamp
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data using load_pet function
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Pet should still be alive and stats should be unchanged (death detection only)
+        assert_ne!(loaded_save_data.pet_state, PetState::Dead);
+        assert!(loaded_save_data.pet.health > 0);
+
+        // Stats should remain the same (only death detection, not full stat update)
+        assert_eq!(loaded_save_data.pet.health, 80);
+        assert_eq!(loaded_save_data.pet.happiness, 80);
+        assert_eq!(loaded_save_data.pet_state, PetState::Happy);
+
+        // Total lifetime should not be updated yet
+        assert_eq!(loaded_save_data.total_lifetime_hours, original_save_data.total_lifetime_hours);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_already_dead_pet_stays_dead() {
+        let mut pet = Pet::new();
+        pet.health = 0; // Already dead
+        let mut original_save_data = SaveData::new(pet, PetState::Dead);
+
+        // Set last_updated to 5 hours ago
+        let five_hours_ago = Utc::now() - chrono::Duration::hours(5);
+        original_save_data.last_updated = five_hours_ago;
+        original_save_data.created_at = five_hours_ago;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load_already_dead.json");
+
+        // Save the data with the backdated timestamp
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data using load_pet function
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Pet should remain dead
+        assert_eq!(loaded_save_data.pet_state, PetState::Dead);
+        assert_eq!(loaded_save_data.pet.health, 0);
+
+        // All stats should remain exactly the same (no processing for already dead pets)
+        assert_eq!(loaded_save_data.pet.happiness, original_save_data.pet.happiness);
+        assert_eq!(loaded_save_data.pet.hunger, original_save_data.pet.hunger);
+        assert_eq!(loaded_save_data.pet.energy, original_save_data.pet.energy);
+        assert_eq!(loaded_save_data.pet.cleanliness, original_save_data.pet.cleanliness);
+
+        // Total lifetime should not be updated yet
+        assert_eq!(loaded_save_data.total_lifetime_hours, original_save_data.total_lifetime_hours);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_zero_offline_time_no_changes() {
+        let pet = Pet::new();
+        let original_save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load_zero_offline.json");
+
+        // Save the data with current timestamp (no offline time)
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data immediately
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Pet stats and state should be unchanged
+        assert_eq!(loaded_save_data.pet_state, original_save_data.pet_state);
+        assert_eq!(loaded_save_data.pet.health, original_save_data.pet.health);
+        assert_eq!(loaded_save_data.pet.happiness, original_save_data.pet.happiness);
+        assert_eq!(loaded_save_data.pet.hunger, original_save_data.pet.hunger);
+        assert_eq!(loaded_save_data.pet.energy, original_save_data.pet.energy);
+        assert_eq!(loaded_save_data.pet.cleanliness, original_save_data.pet.cleanliness);
+
+        // Total lifetime should be minimal (essentially unchanged)
+        let lifetime_diff = loaded_save_data.total_lifetime_hours - original_save_data.total_lifetime_hours;
+        assert!(lifetime_diff < 0.01, "Lifetime should not increase significantly with zero offline time");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
     }
 }
