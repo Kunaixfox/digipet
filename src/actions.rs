@@ -410,6 +410,190 @@ pub fn execute_feed_action_simple(pet: &mut Pet) -> Result<(), String> {
     Ok(())
 }
 
+/// Execute the Play action on a pet
+///
+/// # Arguments
+/// * `pet` - The pet to play with (will be modified)
+/// * `cooldowns` - The cooldown tracker for actions
+///
+/// # Returns
+/// * `Result<(), String>` - Ok if successful, Err with message if failed
+pub fn execute_play_action(pet: &mut Pet, cooldowns: &mut ActionCooldowns) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot play with a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_play_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Play action is not valid").to_string());
+    }
+
+    // Execute the action: increase happiness by 15-25 points, decrease energy by 10-15 points
+    let mut rng = rand::thread_rng();
+    let happiness_increase = rng.gen_range(15..=25);
+    let energy_decrease = rng.gen_range(10..=15);
+
+    // Apply stat changes with bounds checking
+    pet.happiness = std::cmp::min(100, pet.happiness + happiness_increase);
+    pet.energy = pet.energy.saturating_sub(energy_decrease);
+
+    // Update cooldown
+    cooldowns.update_cooldown(PlayerAction::Play);
+
+    Ok(())
+}
+
+/// Simple execution of play action for QA tests
+/// This version is designed for testing and uses a simplified cooldown system
+pub fn execute_play_action_simple(pet: &mut Pet) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot play with a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_play_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Play action is not valid").to_string());
+    }
+
+    // Execute the action: increase happiness by 15-25 points, decrease energy by 10-15 points
+    let mut rng = rand::thread_rng();
+    let happiness_increase = rng.gen_range(15..=25);
+    let energy_decrease = rng.gen_range(10..=15);
+
+    // Apply stat changes with bounds checking
+    pet.happiness = std::cmp::min(100, pet.happiness + happiness_increase);
+    pet.energy = pet.energy.saturating_sub(energy_decrease);
+
+    Ok(())
+}
+
+/// Execute the Train action on a pet
+///
+/// # Arguments
+/// * `pet` - The pet to train (will be modified)
+/// * `cooldowns` - The cooldown tracker for actions
+///
+/// # Returns
+/// * `Result<(), String>` - Ok if successful, Err with message if failed
+pub fn execute_train_action(pet: &mut Pet, cooldowns: &mut ActionCooldowns) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot train a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_train_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Train action is not valid").to_string());
+    }
+
+    // Execute the action: increase evolution points by 3-5, decrease energy by 15-20
+    let mut rng = rand::thread_rng();
+    let evolution_points_increase = rng.gen_range(3..=5);
+    let energy_decrease = rng.gen_range(15..=20);
+
+    // Apply stat changes with bounds checking
+    pet.evolution_points = pet.evolution_points.saturating_add(evolution_points_increase);
+    pet.energy = pet.energy.saturating_sub(energy_decrease);
+
+    // Update cooldown
+    cooldowns.update_cooldown(PlayerAction::Train);
+
+    Ok(())
+}
+
+/// Simple execution of train action for QA tests
+/// This version is designed for testing and uses a simplified cooldown system
+pub fn execute_train_action_simple(pet: &mut Pet) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot train a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_train_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Train action is not valid").to_string());
+    }
+
+    // Execute the action: increase evolution points by 3-5, decrease energy by 15-20
+    let mut rng = rand::thread_rng();
+    let evolution_points_increase = rng.gen_range(3..=5);
+    let energy_decrease = rng.gen_range(15..=20);
+
+    // Apply stat changes with bounds checking
+    pet.evolution_points = pet.evolution_points.saturating_add(evolution_points_increase);
+    pet.energy = pet.energy.saturating_sub(energy_decrease);
+
+    Ok(())
+}
+
+/// Execute the Clean action on a pet
+///
+/// # Arguments
+/// * `pet` - The pet to clean (will be modified)
+/// * `cooldowns` - The cooldown tracker for actions
+///
+/// # Returns
+/// * `Result<(), String>` - Ok if successful, Err with message if failed
+pub fn execute_clean_action(pet: &mut Pet, cooldowns: &mut ActionCooldowns) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot clean a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_clean_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Clean action is not valid").to_string());
+    }
+
+    // Check cooldown (5 minutes for clean action)
+    if cooldowns.is_on_cooldown(PlayerAction::Clean, 5) {
+        return Err("Pet was cleaned recently - please wait before cleaning again".to_string());
+    }
+
+    // Execute the action: increase cleanliness by 25-35 points
+    let mut rng = rand::thread_rng();
+    let cleanliness_increase = rng.gen_range(25..=35);
+
+    // Apply cleanliness increase with bounds checking
+    pet.cleanliness = std::cmp::min(100, pet.cleanliness + cleanliness_increase);
+
+    // Update cooldown
+    cooldowns.update_cooldown(PlayerAction::Clean);
+
+    Ok(())
+}
+
+/// Simple execution of clean action for QA tests
+/// This version is designed for testing and uses a simplified cooldown system
+pub fn execute_clean_action_simple(pet: &mut Pet) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot clean a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_clean_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Clean action is not valid").to_string());
+    }
+
+    // Execute the action: increase cleanliness by 25-35 points
+    let mut rng = rand::thread_rng();
+    let cleanliness_increase = rng.gen_range(25..=35);
+
+    // Apply cleanliness increase with bounds checking
+    pet.cleanliness = std::cmp::min(100, pet.cleanliness + cleanliness_increase);
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod execution_tests {
     use super::*;
@@ -527,6 +711,374 @@ mod execution_tests {
         assert!(result.is_err());
         let error_msg = result.unwrap_err();
         assert!(error_msg.contains("not hungry") || error_msg.contains("full"));
+    }
+
+    #[test]
+    fn test_execute_play_action_success() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.happiness = 30;
+        pet.energy = 50;
+
+        let initial_happiness = pet.happiness;
+        let initial_energy = pet.energy;
+
+        let result = execute_play_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Happiness should increase by 15-25
+        assert!(pet.happiness > initial_happiness);
+        assert!(pet.happiness <= initial_happiness + 25);
+        assert!(pet.happiness >= initial_happiness + 15);
+
+        // Energy should decrease by 10-15
+        assert!(pet.energy < initial_energy);
+        assert!(pet.energy >= initial_energy - 15);
+        assert!(pet.energy <= initial_energy - 10);
+    }
+
+    #[test]
+    fn test_execute_play_action_bounds_happiness() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.happiness = 90; // High happiness
+        pet.energy = 50;
+
+        let result = execute_play_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Happiness should not exceed 100
+        assert_eq!(pet.happiness, 100);
+    }
+
+    #[test]
+    fn test_execute_play_action_bounds_energy() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.happiness = 30;
+        pet.energy = 15; // Minimum energy for play
+
+        let result = execute_play_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Energy should be reduced but not go below 0 (15 energy - 10-15 decrease = 0-5)
+        assert!(pet.energy <= 5);
+    }
+
+    #[test]
+    fn test_execute_play_action_dead_pet() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.health = 0; // Dead pet
+        pet.energy = 50;
+
+        let result = execute_play_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("dead"));
+    }
+
+    #[test]
+    fn test_execute_play_action_validation_failure() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.energy = 10; // Too low energy for play
+
+        let result = execute_play_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        let error_msg = result.unwrap_err();
+        assert!(error_msg.contains("tired") || error_msg.contains("energy"));
+    }
+
+    #[test]
+    fn test_execute_play_action_simple_success() {
+        let mut pet = create_test_pet();
+        pet.happiness = 30;
+        pet.energy = 50;
+
+        let initial_happiness = pet.happiness;
+        let initial_energy = pet.energy;
+
+        let result = execute_play_action_simple(&mut pet);
+        assert!(result.is_ok());
+
+        // Happiness should increase by 15-25
+        let happiness_increase = pet.happiness - initial_happiness;
+        assert!(happiness_increase >= 15 && happiness_increase <= 25);
+
+        // Energy should decrease by 10-15
+        let energy_decrease = initial_energy - pet.energy;
+        assert!(energy_decrease >= 10 && energy_decrease <= 15);
+    }
+
+    #[test]
+    fn test_execute_play_action_simple_bounds() {
+        let mut pet = create_test_pet();
+        pet.happiness = 95; // High happiness
+        pet.energy = 15; // Minimum energy for play
+
+        let result = execute_play_action_simple(&mut pet);
+        assert!(result.is_ok());
+
+        // Happiness should be capped at 100
+        assert_eq!(pet.happiness, 100);
+
+        // Energy should be reduced but not go below 0 (15 energy - 10-15 decrease = 0-5)
+        assert!(pet.energy <= 5);
+    }
+
+    #[test]
+    fn test_execute_train_action_success() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.evolution_points = 100;
+        pet.energy = 50;
+
+        let initial_evolution_points = pet.evolution_points;
+        let initial_energy = pet.energy;
+
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Evolution points should increase by 3-5
+        assert!(pet.evolution_points > initial_evolution_points);
+        assert!(pet.evolution_points <= initial_evolution_points + 5);
+        assert!(pet.evolution_points >= initial_evolution_points + 3);
+
+        // Energy should decrease by 15-20
+        assert!(pet.energy < initial_energy);
+        assert!(pet.energy >= initial_energy - 20);
+        assert!(pet.energy <= initial_energy - 15);
+    }
+
+    #[test]
+    fn test_execute_train_action_evolution_points_boundary() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.evolution_points = u32::MAX - 2; // Near maximum
+        pet.energy = 50;
+
+        let initial_evolution_points = pet.evolution_points;
+
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Evolution points should be capped at u32::MAX, using saturating_add
+        assert_eq!(pet.evolution_points, u32::MAX);
+        assert!(pet.evolution_points >= initial_evolution_points);
+    }
+
+    #[test]
+    fn test_execute_train_action_energy_boundary() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.evolution_points = 50;
+        pet.energy = 20; // Minimum energy for training
+
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Energy should be reduced but not go below 0 (20 energy - 15-20 decrease = 0-5)
+        assert!(pet.energy <= 5);
+    }
+
+    #[test]
+    fn test_execute_train_action_dead_pet() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.health = 0; // Dead pet
+        pet.energy = 50;
+
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("dead"));
+    }
+
+    #[test]
+    fn test_execute_train_action_validation_failure() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.energy = 15; // Too low energy for training (requires 20+)
+
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        let error_msg = result.unwrap_err();
+        assert!(error_msg.contains("tired") || error_msg.contains("energy"));
+    }
+
+    #[test]
+    fn test_execute_train_action_simple_success() {
+        let mut pet = create_test_pet();
+        pet.evolution_points = 100;
+        pet.energy = 50;
+
+        let initial_evolution_points = pet.evolution_points;
+        let initial_energy = pet.energy;
+
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_ok());
+
+        // Evolution points should increase by 3-5
+        let evolution_points_increase = pet.evolution_points - initial_evolution_points;
+        assert!(evolution_points_increase >= 3 && evolution_points_increase <= 5);
+
+        // Energy should decrease by 15-20
+        let energy_decrease = initial_energy - pet.energy;
+        assert!(energy_decrease >= 15 && energy_decrease <= 20);
+    }
+
+    #[test]
+    fn test_execute_train_action_simple_bounds() {
+        let mut pet = create_test_pet();
+        pet.evolution_points = u32::MAX - 1; // Near maximum
+        pet.energy = 20; // Minimum energy for training
+
+        let initial_evolution_points = pet.evolution_points;
+
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_ok());
+
+        // Evolution points should use saturating_add
+        assert_eq!(pet.evolution_points, u32::MAX);
+        assert!(pet.evolution_points >= initial_evolution_points);
+
+        // Energy should be reduced (20 energy - 15-20 decrease = 0-5)
+        assert!(pet.energy <= 5);
+    }
+
+    #[test]
+    fn test_execute_train_action_minimum_energy_threshold() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+
+        // Test that 20 energy is the minimum threshold
+        pet.energy = 19; // Just below threshold
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err(), "Should fail with 19 energy");
+
+        pet.energy = 20; // Exactly at threshold
+        let result = execute_train_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok(), "Should succeed with 20 energy");
+    }
+
+    #[test]
+    fn test_execute_train_action_evolution_points_always_increase() {
+        // Test multiple times to ensure evolution points always increase by at least 3
+        for _ in 0..10 {
+            let mut pet = create_test_pet();
+            let mut cooldowns = ActionCooldowns::default();
+            pet.evolution_points = 50;
+            pet.energy = 50;
+
+            let initial_points = pet.evolution_points;
+
+            let result = execute_train_action(&mut pet, &mut cooldowns);
+            assert!(result.is_ok());
+            assert!(pet.evolution_points >= initial_points + 3,
+                   "Evolution points should increase by at least 3, got increase of {}",
+                   pet.evolution_points - initial_points);
+            assert!(pet.evolution_points <= initial_points + 5,
+                   "Evolution points should increase by at most 5, got increase of {}",
+                   pet.evolution_points - initial_points);
+        }
+    }
+
+    #[test]
+    fn test_execute_clean_action_success() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.cleanliness = 30;
+
+        let initial_cleanliness = pet.cleanliness;
+
+        let result = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Cleanliness should increase by 25-35
+        assert!(pet.cleanliness > initial_cleanliness);
+        assert!(pet.cleanliness <= initial_cleanliness + 35);
+        assert!(pet.cleanliness >= initial_cleanliness + 25);
+    }
+
+    #[test]
+    fn test_execute_clean_action_bounds() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.cleanliness = 80; // High cleanliness
+
+        let result = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Cleanliness should not exceed 100
+        assert_eq!(pet.cleanliness, 100);
+    }
+
+    #[test]
+    fn test_execute_clean_action_dead_pet() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.health = 0; // Dead pet
+        pet.cleanliness = 30;
+
+        let result = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("dead"));
+    }
+
+    #[test]
+    fn test_execute_clean_action_validation_failure() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.cleanliness = 100; // Already perfectly clean
+
+        let result = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        let error_msg = result.unwrap_err();
+        assert!(error_msg.contains("clean") || error_msg.contains("perfect"));
+    }
+
+    #[test]
+    fn test_execute_clean_action_cooldown() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.cleanliness = 30;
+
+        // First clean should succeed
+        let result1 = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result1.is_ok());
+
+        // Second clean should fail due to cooldown
+        pet.cleanliness = 30; // Reset cleanliness
+        let result2 = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result2.is_err());
+        let error_msg = result2.unwrap_err();
+        assert!(error_msg.contains("recently") || error_msg.contains("wait"));
+    }
+
+    #[test]
+    fn test_execute_clean_action_simple_success() {
+        let mut pet = create_test_pet();
+        pet.cleanliness = 30;
+
+        let initial_cleanliness = pet.cleanliness;
+
+        let result = execute_clean_action_simple(&mut pet);
+        assert!(result.is_ok());
+
+        // Cleanliness should increase by 25-35
+        let cleanliness_increase = pet.cleanliness - initial_cleanliness;
+        assert!(cleanliness_increase >= 25 && cleanliness_increase <= 35);
+    }
+
+    #[test]
+    fn test_execute_clean_action_simple_bounds() {
+        let mut pet = create_test_pet();
+        pet.cleanliness = 90; // High cleanliness
+
+        let result = execute_clean_action_simple(&mut pet);
+        assert!(result.is_ok());
+
+        // Cleanliness should be capped at 100
+        assert_eq!(pet.cleanliness, 100);
     }
 }
 
@@ -724,5 +1276,392 @@ mod validation_tests {
 
         pet.energy = 99; // Just below max
         assert!(validate_action(PlayerAction::Sleep, &pet).is_valid());
+    }
+}
+
+#[cfg(test)]
+mod train_action_qa_tests {
+    use super::*;
+    use crate::pet::Pet;
+
+    fn create_test_pet() -> Pet {
+        Pet::new()
+    }
+
+    /// QA Test 1: Train action increases evolution points
+    #[test]
+    fn test_train_action_increases_evolution_points() {
+        let mut pet = create_test_pet();
+        pet.evolution_points = 50;
+        pet.energy = 50;
+
+        let initial_points = pet.evolution_points;
+        let result = execute_train_action_simple(&mut pet);
+
+        assert!(result.is_ok(), "Train action should succeed");
+        assert!(pet.evolution_points > initial_points,
+               "Evolution points should increase from {} to {}",
+               initial_points, pet.evolution_points);
+
+        let points_gained = pet.evolution_points - initial_points;
+        assert!(points_gained >= 3 && points_gained <= 5,
+               "Evolution points should increase by 3-5, got {}", points_gained);
+    }
+
+    /// QA Test 2: Train action decreases energy by 15-20
+    #[test]
+    fn test_train_action_decreases_energy_correctly() {
+        let mut pet = create_test_pet();
+        pet.energy = 50;
+        pet.evolution_points = 100;
+
+        let initial_energy = pet.energy;
+        let result = execute_train_action_simple(&mut pet);
+
+        assert!(result.is_ok(), "Train action should succeed");
+        assert!(pet.energy < initial_energy,
+               "Energy should decrease from {} to {}",
+               initial_energy, pet.energy);
+
+        let energy_lost = initial_energy - pet.energy;
+        assert!(energy_lost >= 15 && energy_lost <= 20,
+               "Energy should decrease by 15-20, got {}", energy_lost);
+    }
+
+    /// QA Test 3: Train action requires minimum energy threshold (20)
+    #[test]
+    fn test_train_action_requires_minimum_energy_threshold() {
+        let mut pet = create_test_pet();
+        pet.evolution_points = 100;
+
+        // Test below threshold - should fail
+        pet.energy = 19;
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_err(), "Train action should fail with energy < 20");
+
+        // Test at threshold - should succeed
+        pet.energy = 20;
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_ok(), "Train action should succeed with energy = 20");
+
+        // Test above threshold - should succeed
+        pet.energy = 25;
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_ok(), "Train action should succeed with energy > 20");
+    }
+
+    /// QA Test 4: Train action handles boundary conditions properly
+    #[test]
+    fn test_train_action_boundary_conditions() {
+        // Test maximum evolution points boundary
+        let mut pet = create_test_pet();
+        pet.evolution_points = u32::MAX - 2;
+        pet.energy = 50;
+
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_ok(), "Train action should handle max evolution points");
+        assert_eq!(pet.evolution_points, u32::MAX, "Should cap at maximum value");
+
+        // Test minimum energy boundary after training
+        let mut pet2 = create_test_pet();
+        pet2.evolution_points = 50;
+        pet2.energy = 20; // Minimum for training
+
+        let result2 = execute_train_action_simple(&mut pet2);
+        assert!(result2.is_ok(), "Train action should succeed with minimum energy");
+        assert!(pet2.energy <= 5, "Energy should be reduced significantly");
+    }
+
+    /// QA Test 5: Train action rejects dead pets
+    #[test]
+    fn test_train_action_rejects_dead_pets() {
+        let mut pet = create_test_pet();
+        pet.health = 0; // Dead pet
+        pet.energy = 50; // Has energy but is dead
+        pet.evolution_points = 100;
+
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_err(), "Train action should fail for dead pets");
+        assert!(result.unwrap_err().contains("dead"),
+               "Error message should mention pet is dead");
+    }
+
+    /// QA Test 6: Comprehensive acceptance criteria validation
+    #[test]
+    fn test_train_action_comprehensive_acceptance_criteria() {
+        let mut pet = create_test_pet();
+        pet.evolution_points = 100;
+        pet.energy = 50;
+        pet.health = 80; // Ensure pet is alive
+
+        let initial_evolution_points = pet.evolution_points;
+        let initial_energy = pet.energy;
+
+        // Execute training
+        let result = execute_train_action_simple(&mut pet);
+        assert!(result.is_ok(), "Train action should succeed with valid conditions");
+
+        // Verify all acceptance criteria:
+
+        // 1. Train action increases evolution points
+        assert!(pet.evolution_points > initial_evolution_points,
+               "FAIL: Evolution points should increase");
+        let evolution_gain = pet.evolution_points - initial_evolution_points;
+        assert!(evolution_gain >= 3 && evolution_gain <= 5,
+               "FAIL: Evolution points should increase by 3-5, got {}", evolution_gain);
+
+        // 2. Train action decreases energy by 15-20
+        assert!(pet.energy < initial_energy,
+               "FAIL: Energy should decrease");
+        let energy_loss = initial_energy - pet.energy;
+        assert!(energy_loss >= 15 && energy_loss <= 20,
+               "FAIL: Energy should decrease by 15-20, got {}", energy_loss);
+
+        // 3. Requires minimum energy threshold (verified above in validation)
+        // This is implicitly tested by the validation system requiring energy >= 20
+        assert!(initial_energy >= 20, "Test setup should use energy >= 20");
+    }
+
+    /// QA Test 7: Multiple training sessions accumulate points correctly
+    #[test]
+    fn test_multiple_training_sessions_accumulate_points() {
+        let mut pet = create_test_pet();
+        pet.evolution_points = 100;
+        pet.energy = 100; // Start with high energy
+
+        let mut total_points_gained = 0;
+        let initial_points = pet.evolution_points;
+
+        // Perform multiple training sessions
+        for i in 0..4 {
+            if pet.energy < 20 {
+                break; // Can't train anymore
+            }
+
+            let points_before = pet.evolution_points;
+            let result = execute_train_action_simple(&mut pet);
+
+            if result.is_err() {
+                break; // Out of energy
+            }
+
+            let points_gained = pet.evolution_points - points_before;
+            total_points_gained += points_gained;
+
+            assert!(points_gained >= 3 && points_gained <= 5,
+                   "Session {}: points gained should be 3-5, got {}", i+1, points_gained);
+        }
+
+        assert!(total_points_gained > 0, "Should gain evolution points from training");
+        assert_eq!(pet.evolution_points, initial_points + total_points_gained,
+                  "Total points should accumulate correctly");
+    }
+}
+
+#[cfg(test)]
+mod clean_action_qa_tests {
+    use super::*;
+    use crate::pet::Pet;
+
+    fn create_test_pet() -> Pet {
+        Pet::new()
+    }
+
+    /// QA Test 1: Clean action increases cleanliness by 25-35 points
+    #[test]
+    fn test_clean_action_increases_cleanliness_correct_range() {
+        let mut pet = create_test_pet();
+        pet.cleanliness = 30;
+
+        let initial_cleanliness = pet.cleanliness;
+        let result = execute_clean_action_simple(&mut pet);
+
+        assert!(result.is_ok(), "Clean action should succeed");
+        assert!(pet.cleanliness > initial_cleanliness,
+               "Cleanliness should increase from {} to {}",
+               initial_cleanliness, pet.cleanliness);
+
+        let cleanliness_gained = pet.cleanliness - initial_cleanliness;
+        assert!(cleanliness_gained >= 25 && cleanliness_gained <= 35,
+               "Cleanliness should increase by 25-35, got {}", cleanliness_gained);
+    }
+
+    /// QA Test 2: Clean action has cooldown system
+    #[test]
+    fn test_clean_action_has_cooldown_system() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.cleanliness = 20;
+
+        // First clean should succeed
+        let result1 = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result1.is_ok(), "First clean should succeed");
+
+        // Reset cleanliness for second attempt
+        pet.cleanliness = 20;
+
+        // Second clean should fail due to cooldown
+        let result2 = execute_clean_action(&mut pet, &mut cooldowns);
+        assert!(result2.is_err(), "Second clean should fail due to cooldown");
+
+        let error_msg = result2.unwrap_err();
+        assert!(error_msg.contains("recently") || error_msg.contains("wait") || error_msg.contains("cleaned"),
+               "Error should mention cooldown, got: {}", error_msg);
+    }
+
+    /// QA Test 3: Clean action bounded by stat limits (0-100)
+    #[test]
+    fn test_clean_action_bounded_by_stat_limits() {
+        // Test upper bound
+        let mut pet = create_test_pet();
+        pet.cleanliness = 80; // Close to maximum
+
+        let result = execute_clean_action_simple(&mut pet);
+        assert!(result.is_ok(), "Clean action should succeed even near maximum");
+        assert_eq!(pet.cleanliness, 100, "Cleanliness should be capped at 100");
+
+        // Test with already max cleanliness - should be rejected by validation
+        let mut pet2 = create_test_pet();
+        pet2.cleanliness = 100; // Already at maximum
+
+        let result2 = execute_clean_action_simple(&mut pet2);
+        assert!(result2.is_err(), "Clean action should fail when already at maximum");
+        assert_eq!(pet2.cleanliness, 100, "Cleanliness should remain at 100");
+    }
+
+    /// QA Test 4: Clean action rejects dead pets
+    #[test]
+    fn test_clean_action_rejects_dead_pets() {
+        let mut pet = create_test_pet();
+        pet.health = 0; // Dead pet
+        pet.cleanliness = 30; // Needs cleaning but is dead
+
+        let result = execute_clean_action_simple(&mut pet);
+        assert!(result.is_err(), "Clean action should fail for dead pets");
+        assert!(result.unwrap_err().contains("dead"),
+               "Error message should mention pet is dead");
+
+        // Cleanliness should not change for dead pets
+        assert_eq!(pet.cleanliness, 30, "Dead pet's cleanliness should not change");
+    }
+
+    /// QA Test 5: Clean action validation works correctly
+    #[test]
+    fn test_clean_action_validation() {
+        let mut pet = create_test_pet();
+
+        // Test valid case
+        pet.cleanliness = 50;
+        let result = validate_clean_action(&pet);
+        assert!(result.is_valid(), "Should be valid when cleanliness < 100");
+
+        // Test invalid case
+        pet.cleanliness = 100;
+        let result = validate_clean_action(&pet);
+        assert!(!result.is_valid(), "Should be invalid when cleanliness = 100");
+        assert!(result.error_message().unwrap().contains("perfectly clean"),
+               "Should explain why cleaning is not needed");
+    }
+
+    /// QA Test 6: Comprehensive acceptance criteria validation
+    #[test]
+    fn test_clean_action_comprehensive_acceptance_criteria() {
+        let mut pet = create_test_pet();
+        pet.cleanliness = 40;
+        pet.health = 80; // Ensure pet is alive
+
+        let initial_cleanliness = pet.cleanliness;
+
+        // Execute cleaning
+        let result = execute_clean_action_simple(&mut pet);
+        assert!(result.is_ok(), "Clean action should succeed with valid conditions");
+
+        // Verify all acceptance criteria:
+
+        // 1. Clean action increases cleanliness by 25-35 points
+        assert!(pet.cleanliness > initial_cleanliness,
+               "FAIL: Cleanliness should increase");
+        let cleanliness_gain = pet.cleanliness - initial_cleanliness;
+        assert!(cleanliness_gain >= 25 && cleanliness_gain <= 35,
+               "FAIL: Cleanliness should increase by 25-35, got {}", cleanliness_gain);
+
+        // 2. Has cooldown system (verified above in separate test)
+
+        // 3. Bounded by stat limits (0-100) - cleanliness should never exceed 100
+        assert!(pet.cleanliness <= 100,
+               "FAIL: Cleanliness should be bounded by 100, got {}", pet.cleanliness);
+        // Note: cleanliness is u8, so it's always >= 0
+    }
+
+    /// QA Test 7: Multiple cleaning sessions work correctly until cooldown/max
+    #[test]
+    fn test_multiple_cleaning_sessions() {
+        let mut pet = create_test_pet();
+        pet.cleanliness = 10; // Very dirty
+
+        let mut total_cleanliness_gained = 0;
+        let initial_cleanliness = pet.cleanliness;
+
+        // Perform multiple cleaning sessions until we hit maximum or validation fails
+        for i in 0..5 {
+            if pet.cleanliness >= 100 {
+                break; // Already perfectly clean
+            }
+
+            let cleanliness_before = pet.cleanliness;
+            let result = execute_clean_action_simple(&mut pet);
+
+            if result.is_err() {
+                // Should only fail if already perfectly clean
+                assert_eq!(pet.cleanliness, 100, "Should only fail when perfectly clean");
+                break;
+            }
+
+            let cleanliness_gained = pet.cleanliness - cleanliness_before;
+            total_cleanliness_gained += cleanliness_gained;
+
+            // When close to max (100), the actual gain may be less than the intended range due to capping
+            if cleanliness_before <= 65 {
+                // Far from cap, should get full 25-35 increase
+                assert!(cleanliness_gained >= 25 && cleanliness_gained <= 35,
+                       "Session {}: cleanliness gained should be 25-35 when not near cap, got {}", i+1, cleanliness_gained);
+            } else {
+                // Near cap, may get less due to capping at 100
+                assert!(cleanliness_gained > 0,
+                       "Session {}: should still gain some cleanliness, got {}", i+1, cleanliness_gained);
+                assert!(cleanliness_gained <= 35,
+                       "Session {}: should not gain more than maximum possible, got {}", i+1, cleanliness_gained);
+            }
+
+            // Cap check
+            assert!(pet.cleanliness <= 100,
+                   "Cleanliness should never exceed 100, got {}", pet.cleanliness);
+        }
+
+        assert!(total_cleanliness_gained > 0, "Should gain cleanliness from cleaning");
+        assert!(pet.cleanliness >= initial_cleanliness,
+               "Final cleanliness should be at least initial value");
+        assert!(pet.cleanliness <= 100,
+               "Final cleanliness should not exceed 100");
+    }
+
+    /// QA Test 8: Clean action exact boundary testing
+    #[test]
+    fn test_clean_action_exact_boundaries() {
+        // Test when cleanliness is exactly 99 (should be valid)
+        let mut pet = create_test_pet();
+        pet.cleanliness = 99;
+
+        let result = execute_clean_action_simple(&mut pet);
+        assert!(result.is_ok(), "Should succeed with cleanliness = 99");
+        assert_eq!(pet.cleanliness, 100, "Should be capped at 100");
+
+        // Test when cleanliness is exactly 100 (should be invalid)
+        let mut pet2 = create_test_pet();
+        pet2.cleanliness = 100;
+
+        let result2 = execute_clean_action_simple(&mut pet2);
+        assert!(result2.is_err(), "Should fail with cleanliness = 100");
+        assert_eq!(pet2.cleanliness, 100, "Should remain at 100");
     }
 }
