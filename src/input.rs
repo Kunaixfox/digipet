@@ -290,11 +290,7 @@ pub fn execute_action_from_key(
 ) -> Option<DetailedActionResult> {
     let input_action = process_key_input(key);
 
-    if let Some(player_action) = input_action_to_player_action(input_action) {
-        Some(execute_action_detailed(player_action, pet, cooldowns))
-    } else {
-        None
-    }
+    input_action_to_player_action(input_action).map(|player_action| execute_action_detailed(player_action, pet, cooldowns))
 }
 
 /// Checks if a keyboard input represents a valid action that can be executed
