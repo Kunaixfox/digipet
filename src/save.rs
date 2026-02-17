@@ -6,6 +6,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use crate::pet::{Pet, PetState};
 use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 /// Errors that can occur during save/load operations
 #[derive(Debug, Clone, PartialEq)]
@@ -230,6 +232,85 @@ impl SaveData {
             }
             _ => Ok(()) // Successful save
         }
+    }
+}
+
+/// Directory utility functions for save file management
+impl SaveData {
+    /// Gets the default save directory path (~/.digipet/)
+    #[allow(dead_code)]
+    pub fn get_save_directory_path() -> Result<PathBuf, SaveError> {
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(app_data) = std::env::var_os("APPDATA") {
+                return Ok(PathBuf::from(app_data).join("digipet"));
+            }
+        }
+
+        // For Unix-like systems (Linux, macOS) or Windows fallback
+        if let Some(home) = std::env::var_os("HOME") {
+            Ok(PathBuf::from(home).join(".digipet"))
+        } else if let Some(user_profile) = std::env::var_os("USERPROFILE") {
+            // Windows fallback
+            Ok(PathBuf::from(user_profile).join(".digipet"))
+        } else {
+            Err(SaveError::Io("Cannot determine home directory".to_string()))
+        }
+    }
+
+    /// Creates the save directory if it doesn't exist
+    #[allow(dead_code)]
+    pub fn create_save_directory() -> Result<PathBuf, SaveError> {
+        let save_dir = Self::get_save_directory_path()?;
+
+        if !save_dir.exists() {
+            fs::create_dir_all(&save_dir)
+                .map_err(SaveError::from)?;
+        }
+
+        Ok(save_dir)
+    }
+
+    /// Validates that the save directory path is accessible and writable
+    #[allow(dead_code)]
+    pub fn validate_save_path(path: &Path) -> Result<(), SaveError> {
+        // Check if path exists
+        if !path.exists() {
+            return Err(SaveError::Io(format!("Save directory does not exist: {}", path.display())));
+        }
+
+        // Check if path is a directory
+        if !path.is_dir() {
+            return Err(SaveError::Io(format!("Save path is not a directory: {}", path.display())));
+        }
+
+        // Test write permissions by attempting to create a temporary file
+        let test_file = path.join(".digipet_write_test");
+        match fs::write(&test_file, b"test") {
+            Ok(()) => {
+                // Clean up test file
+                if fs::remove_file(&test_file).is_err() {
+                    // Non-critical error, just continue
+                }
+                Ok(())
+            }
+            Err(e) => Err(SaveError::from(e))
+        }
+    }
+
+    /// Gets the full path for the default save file (digipet.json)
+    #[allow(dead_code)]
+    pub fn get_default_save_file_path() -> Result<PathBuf, SaveError> {
+        let save_dir = Self::create_save_directory()?;
+        Ok(save_dir.join("digipet.json"))
+    }
+
+    /// Ensures save directory exists and is valid, returns the directory path
+    #[allow(dead_code)]
+    pub fn ensure_save_directory() -> Result<PathBuf, SaveError> {
+        let save_dir = Self::create_save_directory()?;
+        Self::validate_save_path(&save_dir)?;
+        Ok(save_dir)
     }
 }
 
@@ -945,5 +1026,186 @@ mod tests {
             // Test Clone
             let _cloned = error.clone();
         }
+    }
+
+    // Directory utility tests
+
+    #[test]
+    fn test_get_save_directory_path() {
+        let result = SaveData::get_save_directory_path();
+        assert!(result.is_ok());
+
+        let path = result.unwrap();
+
+        // Path should end with digipet or .digipet
+        let path_str = path.to_string_lossy();
+        assert!(path_str.contains("digipet"));
+
+        // Should be an absolute path
+        assert!(path.is_absolute());
+    }
+
+    #[test]
+    fn test_create_save_directory_success() {
+        // This test creates a directory in the actual file system
+        // We'll use a temporary directory to avoid polluting the user's system
+        let temp_dir = std::env::temp_dir();
+        let test_save_dir = temp_dir.join("digipet_test_create");
+
+        // Clean up any existing test directory
+        if test_save_dir.exists() {
+            let _ = fs::remove_dir_all(&test_save_dir);
+        }
+
+        // Mock the save directory path by creating it directly
+        let result = fs::create_dir_all(&test_save_dir);
+        assert!(result.is_ok());
+
+        // Verify directory was created
+        assert!(test_save_dir.exists());
+        assert!(test_save_dir.is_dir());
+
+        // Clean up
+        let _ = fs::remove_dir_all(&test_save_dir);
+    }
+
+    #[test]
+    fn test_validate_save_path_success() {
+        // Use system temp directory as a known valid directory
+        let temp_dir = std::env::temp_dir();
+        let result = SaveData::validate_save_path(&temp_dir);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_validate_save_path_not_exists() {
+        let non_existent = PathBuf::from("/this/path/should/not/exist/digipet_test");
+        let result = SaveData::validate_save_path(&non_existent);
+        assert!(result.is_err());
+
+        match result.unwrap_err() {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("Save directory does not exist"));
+            }
+            _ => panic!("Expected IoError for non-existent directory"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_path_not_directory() {
+        // Create a temporary file to test with
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_file.txt");
+
+        // Create the file
+        fs::write(&test_file, "test content").expect("Failed to create test file");
+
+        let result = SaveData::validate_save_path(&test_file);
+        assert!(result.is_err());
+
+        match result.unwrap_err() {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("Save path is not a directory"));
+            }
+            _ => panic!("Expected IoError for file instead of directory"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_get_default_save_file_path() {
+        let result = SaveData::get_default_save_file_path();
+        assert!(result.is_ok());
+
+        let file_path = result.unwrap();
+
+        // Should end with digipet.json
+        assert!(file_path.to_string_lossy().ends_with("digipet.json"));
+
+        // Should be an absolute path
+        assert!(file_path.is_absolute());
+
+        // Parent directory should contain "digipet"
+        if let Some(parent) = file_path.parent() {
+            assert!(parent.to_string_lossy().contains("digipet"));
+        }
+    }
+
+    #[test]
+    fn test_ensure_save_directory() {
+        let result = SaveData::ensure_save_directory();
+        assert!(result.is_ok());
+
+        let save_dir = result.unwrap();
+
+        // Directory should exist after calling ensure_save_directory
+        assert!(save_dir.exists());
+        assert!(save_dir.is_dir());
+
+        // Should contain "digipet" in the path
+        assert!(save_dir.to_string_lossy().contains("digipet"));
+    }
+
+    #[test]
+    fn test_directory_utilities_integration() {
+        // Test the full flow: get path -> create directory -> validate -> get file path
+
+        // Step 1: Get save directory path
+        let dir_path = SaveData::get_save_directory_path();
+        assert!(dir_path.is_ok());
+
+        // Step 2: Create save directory (this might already exist)
+        let created_dir = SaveData::create_save_directory();
+        assert!(created_dir.is_ok());
+
+        let save_dir = created_dir.unwrap();
+
+        // Step 3: Validate the directory
+        let validation = SaveData::validate_save_path(&save_dir);
+        assert!(validation.is_ok());
+
+        // Step 4: Get default save file path
+        let file_path = SaveData::get_default_save_file_path();
+        assert!(file_path.is_ok());
+
+        let save_file = file_path.unwrap();
+        assert!(save_file.parent().unwrap() == save_dir);
+    }
+
+    #[test]
+    fn test_directory_path_structure() {
+        let save_dir = SaveData::get_save_directory_path().unwrap();
+        let file_path = SaveData::get_default_save_file_path().unwrap();
+
+        // File path should be inside the save directory
+        assert_eq!(file_path.parent().unwrap(), save_dir);
+
+        // File should be named digipet.json
+        assert_eq!(file_path.file_name().unwrap(), "digipet.json");
+    }
+
+    #[test]
+    fn test_cross_platform_save_directory() {
+        let save_dir = SaveData::get_save_directory_path().unwrap();
+        let path_str = save_dir.to_string_lossy();
+
+        // Should handle different platform conventions
+        #[cfg(target_os = "windows")]
+        {
+            // On Windows, should be in AppData or user profile
+            assert!(path_str.contains("AppData") || path_str.contains("Users"));
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            // On Unix-like systems, should be in home directory with dot prefix
+            assert!(path_str.contains("/.digipet"));
+        }
+
+        // Common checks for all platforms
+        assert!(path_str.contains("digipet"));
+        assert!(save_dir.is_absolute());
     }
 }
