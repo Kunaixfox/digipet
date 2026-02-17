@@ -29,7 +29,8 @@ winapi = { version = "0.3", features = ["consoleapi", "wincon", "minwindef", "pr
 # thiserror = "1.0"
 
 [dev-dependencies]
-# Testing dependencies will be added as needed
+# Testing dependencies for integration tests
+tempfile = "3.0"
 
 [[bin]]
 name = "digipet"

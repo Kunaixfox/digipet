@@ -32,6 +32,12 @@ pub struct Pet {
     pub evolution_points: u32,
 }
 
+impl Default for Pet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Pet {
     /// Creates a new Pet with balanced default starting stats
     /// All stats are initialized to 50, representing a healthy, balanced state

@@ -1,0 +1,1 @@
+C:\Users\josep\Desktop\digipet\target\debug\libdigipet.rlib: C:\Users\josep\Desktop\digipet\src\evolution.rs C:\Users\josep\Desktop\digipet\src\lib.rs C:\Users\josep\Desktop\digipet\src\pet.rs C:\Users\josep\Desktop\digipet\src\save.rs C:\Users\josep\Desktop\digipet\src\sprites.rs
