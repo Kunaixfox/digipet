@@ -3,7 +3,6 @@
 /// This module contains ASCII art representations for each evolution stage
 /// of the pet. Each sprite is designed to be visually distinct and represent
 /// the characteristics of that particular life stage.
-
 use crate::evolution::EvolutionStage;
 
 /// Returns the ASCII sprite for a given evolution stage
@@ -150,6 +149,53 @@ pub fn get_sprite_with_state(stage: EvolutionStage, _state: crate::pet::PetState
     // For now, just return the base sprite
     // Future implementation could overlay different expressions
     get_sprite(stage)
+}
+
+/// Returns the sprite that should be displayed for a pet's current state
+/// This is the main interface for the display system to get the appropriate sprite
+/// based on both the pet's evolution stage and current state.
+#[allow(dead_code)]
+pub fn get_display_sprite(pet: &crate::pet::Pet) -> &'static str {
+    get_sprite_with_state(pet.evolution_stage, pet.calculate_state())
+}
+
+/// Returns sprite information for display layout calculations
+/// Provides both the sprite content and its dimensions for proper UI layout
+#[allow(dead_code)]
+pub fn get_sprite_info(stage: EvolutionStage) -> SpriteInfo {
+    SpriteInfo {
+        content: get_sprite(stage),
+        width: get_sprite_width(),
+        height: get_sprite_height(),
+        stage,
+    }
+}
+
+/// Information about a sprite for display purposes
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteInfo {
+    /// The sprite content as a multi-line string
+    pub content: &'static str,
+    /// Width in characters
+    pub width: usize,
+    /// Height in lines
+    pub height: usize,
+    /// The evolution stage this sprite represents
+    pub stage: EvolutionStage,
+}
+
+/// Gets all available sprites mapped by their evolution stages
+/// Useful for display systems that need to preload or cache sprites
+#[allow(dead_code)]
+pub fn get_all_sprites() -> Vec<(EvolutionStage, &'static str)> {
+    vec![
+        (EvolutionStage::Egg, get_egg_sprite()),
+        (EvolutionStage::Baby, get_baby_sprite()),
+        (EvolutionStage::Child, get_child_sprite()),
+        (EvolutionStage::Teen, get_teen_sprite()),
+        (EvolutionStage::Adult, get_adult_sprite()),
+        (EvolutionStage::Elder, get_elder_sprite()),
+    ]
 }
 
 #[cfg(test)]
