@@ -385,4 +385,149 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_display_system_shows_appropriate_sprite_for_evolution_stage() {
+        // **Task 26 Acceptance Criteria Test**
+        // Test that the display system shows appropriate sprite for current evolution stage
+
+        use crate::pet::Pet;
+        use crate::evolution::EvolutionStage;
+
+        // Create pets at each evolution stage
+        let mut egg_pet = Pet::new();
+        egg_pet.evolution_stage = EvolutionStage::Egg;
+
+        let mut baby_pet = Pet::new();
+        baby_pet.evolution_stage = EvolutionStage::Baby;
+
+        let mut child_pet = Pet::new();
+        child_pet.evolution_stage = EvolutionStage::Child;
+
+        let mut teen_pet = Pet::new();
+        teen_pet.evolution_stage = EvolutionStage::Teen;
+
+        let mut adult_pet = Pet::new();
+        adult_pet.evolution_stage = EvolutionStage::Adult;
+
+        let mut elder_pet = Pet::new();
+        elder_pet.evolution_stage = EvolutionStage::Elder;
+
+        // Test that get_display_sprite returns the correct sprite for each evolution stage
+        assert_eq!(get_display_sprite(&egg_pet), get_egg_sprite(),
+                  "Display sprite for Egg stage pet should match egg sprite");
+        assert_eq!(get_display_sprite(&baby_pet), get_baby_sprite(),
+                  "Display sprite for Baby stage pet should match baby sprite");
+        assert_eq!(get_display_sprite(&child_pet), get_child_sprite(),
+                  "Display sprite for Child stage pet should match child sprite");
+        assert_eq!(get_display_sprite(&teen_pet), get_teen_sprite(),
+                  "Display sprite for Teen stage pet should match teen sprite");
+        assert_eq!(get_display_sprite(&adult_pet), get_adult_sprite(),
+                  "Display sprite for Adult stage pet should match adult sprite");
+        assert_eq!(get_display_sprite(&elder_pet), get_elder_sprite(),
+                  "Display sprite for Elder stage pet should match elder sprite");
+
+        // Verify that all sprites are distinct and non-empty
+        let all_display_sprites = vec![
+            ("Egg", get_display_sprite(&egg_pet)),
+            ("Baby", get_display_sprite(&baby_pet)),
+            ("Child", get_display_sprite(&child_pet)),
+            ("Teen", get_display_sprite(&teen_pet)),
+            ("Adult", get_display_sprite(&adult_pet)),
+            ("Elder", get_display_sprite(&elder_pet)),
+        ];
+
+        // Ensure all sprites are non-empty
+        for (stage_name, sprite) in &all_display_sprites {
+            assert!(!sprite.is_empty(),
+                   "Display sprite for {} stage should not be empty", stage_name);
+            assert!(sprite.contains('\n'),
+                   "Display sprite for {} stage should be multi-line", stage_name);
+        }
+
+        // Ensure all sprites are unique
+        for i in 0..all_display_sprites.len() {
+            for j in (i + 1)..all_display_sprites.len() {
+                assert_ne!(all_display_sprites[i].1, all_display_sprites[j].1,
+                          "Display sprites for {} and {} should be different",
+                          all_display_sprites[i].0, all_display_sprites[j].0);
+            }
+        }
+    }
+
+    #[test]
+    fn test_sprite_info_structure_completeness() {
+        // Test that SpriteInfo provides complete information for display systems
+
+        use crate::evolution::EvolutionStage;
+
+        let stages = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for stage in stages {
+            let sprite_info = get_sprite_info(stage);
+
+            // Verify SpriteInfo contains correct data
+            assert_eq!(sprite_info.content, get_sprite(stage),
+                      "SpriteInfo content should match get_sprite result for {:?}", stage);
+            assert_eq!(sprite_info.width, get_sprite_width(),
+                      "SpriteInfo width should match get_sprite_width for {:?}", stage);
+            assert_eq!(sprite_info.height, get_sprite_height(),
+                      "SpriteInfo height should match get_sprite_height for {:?}", stage);
+            assert_eq!(sprite_info.stage, stage,
+                      "SpriteInfo stage should match requested stage for {:?}", stage);
+
+            // Verify dimensions are consistent
+            assert!(sprite_info.width > 0, "Sprite width should be positive for {:?}", stage);
+            assert!(sprite_info.height > 0, "Sprite height should be positive for {:?}", stage);
+
+            // Verify content is not empty
+            assert!(!sprite_info.content.is_empty(),
+                   "Sprite content should not be empty for {:?}", stage);
+        }
+    }
+
+    #[test]
+    fn test_get_all_sprites_completeness() {
+        // Test that get_all_sprites returns all evolution stages
+
+        use crate::evolution::EvolutionStage;
+        use std::collections::HashSet;
+
+        let all_sprites = get_all_sprites();
+
+        // Should have exactly 6 sprites (one for each evolution stage)
+        assert_eq!(all_sprites.len(), 6,
+                  "get_all_sprites should return exactly 6 sprites");
+
+        // Extract all stages from the returned sprites
+        let returned_stages: HashSet<EvolutionStage> = all_sprites.iter()
+            .map(|(stage, _)| *stage)
+            .collect();
+
+        // Verify all evolution stages are present
+        let expected_stages: HashSet<EvolutionStage> = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ].into_iter().collect();
+
+        assert_eq!(returned_stages, expected_stages,
+                  "get_all_sprites should return all evolution stages");
+
+        // Verify each sprite matches the individual sprite functions
+        for (stage, sprite) in all_sprites {
+            assert_eq!(sprite, get_sprite(stage),
+                      "Sprite in get_all_sprites should match get_sprite for {:?}", stage);
+        }
+    }
 }

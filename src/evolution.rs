@@ -12,7 +12,7 @@
 /// - Teen: Rebellious phase, requires different care strategies
 /// - Adult: Mature stage, most resilient and capable of complex interactions
 /// - Elder: Final stage, wise but requiring gentle care due to advanced age
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[allow(dead_code)]
 pub enum EvolutionStage {
     /// Pet is still in egg form, requires basic care to hatch
@@ -1348,5 +1348,607 @@ mod tests {
 
         let result = super::evolve_pet(&mut pet);
         assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Child));
+    }
+}
+
+/// QA Tests for Task 27: Add evolution notification system
+///
+/// These tests verify the acceptance criteria: "Player receives notification when pet evolves to new stage"
+#[cfg(test)]
+mod task_27_notification_tests {
+    use super::*;
+    use crate::pet::Pet;
+    use chrono::{Duration, Utc};
+
+    // Helper function to create a test pet with specific evolution parameters
+    fn create_test_pet_with_evolution(
+        happiness: u8,
+        health: u8,
+        hunger: u8,
+        energy: u8,
+        cleanliness: u8,
+        evolution_stage: EvolutionStage,
+        age_hours: f64,
+        evolution_points: u32,
+    ) -> Pet {
+        let birth_time = Utc::now() - Duration::milliseconds((age_hours * 3600.0 * 1000.0) as i64);
+        Pet {
+            happiness,
+            health,
+            hunger,
+            energy,
+            cleanliness,
+            last_updated: Utc::now(),
+            evolution_stage,
+            birth_time,
+            evolution_points,
+        }
+    }
+
+    #[test]
+    fn test_evolution_notification_single_evolution() {
+        // **Task 27 Acceptance Criteria Test**
+        // Test that player receives notification when pet evolves to new stage (single evolution)
+
+        let mut pet = create_test_pet_with_evolution(
+            25, 25, 50, 50, 50,
+            EvolutionStage::Egg,
+            2.0, // Meets age requirement for Egg -> Baby
+            5,   // Meets evolution points requirement
+        );
+
+        // The evolution system should provide notification when evolution occurs
+        let result = evolve_pet(&mut pet);
+
+        // Verify that the result provides notification information
+        match result {
+            EvolutionResult::Evolved(new_stage) => {
+                assert_eq!(new_stage, EvolutionStage::Baby);
+                // This result serves as the notification - the player knows the pet evolved
+                // and to which stage it evolved
+                assert_eq!(pet.evolution_stage, EvolutionStage::Baby);
+            },
+            _ => panic!("Pet should have evolved and provided evolution notification"),
+        }
+    }
+
+    #[test]
+    fn test_evolution_notification_multiple_evolutions() {
+        // **Task 27 Acceptance Criteria Test**
+        // Test that player receives notifications for multiple evolution stages
+
+        let mut pet = create_test_pet_with_evolution(
+            80, 80, 50, 50, 50,
+            EvolutionStage::Egg,
+            25.0, // Age allows multiple evolutions
+            100,  // Points allow multiple evolutions
+        );
+
+        // The auto-evolution system should provide notifications for each evolution
+        let results = auto_evolve_pet(&mut pet);
+
+        // Verify that each evolution provides a notification
+        assert!(!results.is_empty(), "Should have evolution notifications");
+
+        // Each result in the vector serves as a notification for that evolution
+        let expected_evolutions = vec![
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+        ];
+
+        for (i, result) in results.iter().enumerate() {
+            match result {
+                EvolutionResult::Evolved(stage) => {
+                    assert_eq!(*stage, expected_evolutions[i]);
+                    // Each evolution result serves as a notification to the player
+                },
+                _ => panic!("Each result should be an evolution notification"),
+            }
+        }
+
+        assert_eq!(pet.evolution_stage, EvolutionStage::Teen);
+    }
+
+    #[test]
+    fn test_no_evolution_no_notification() {
+        // **Task 27 Acceptance Criteria Test**
+        // Test that no notification is sent when pet doesn't evolve
+
+        let mut pet = create_test_pet_with_evolution(
+            15, // Happiness too low for evolution
+            25, 50, 50, 50,
+            EvolutionStage::Egg,
+            2.0,
+            5,
+        );
+
+        // When evolution requirements are not met, there should be no evolution notification
+        let result = evolve_pet(&mut pet);
+
+        // Verify that the result indicates no evolution occurred (no notification needed)
+        match result {
+            EvolutionResult::RequirementsNotMet => {
+                // Correct - no evolution means no notification
+                assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
+            },
+            _ => panic!("Should not provide evolution notification when requirements not met"),
+        }
+    }
+
+    #[test]
+    fn test_final_stage_no_evolution_notification() {
+        // **Task 27 Acceptance Criteria Test**
+        // Test that no notification is sent for pets at final evolution stage
+
+        let mut pet = create_test_pet_with_evolution(
+            100, 100, 50, 50, 50,
+            EvolutionStage::Elder,
+            1000.0,
+            1000,
+        );
+
+        // Elder pets cannot evolve further, so no notification should be provided
+        let result = evolve_pet(&mut pet);
+
+        // Verify that the result indicates already at final stage (no notification)
+        match result {
+            EvolutionResult::AlreadyFinalStage => {
+                // Correct - already at final stage, no evolution notification needed
+                assert_eq!(pet.evolution_stage, EvolutionStage::Elder);
+            },
+            _ => panic!("Should not provide evolution notification for pets at final stage"),
+        }
+    }
+
+    #[test]
+    fn test_dead_pet_no_evolution_notification() {
+        // **Task 27 Acceptance Criteria Test**
+        // Test that no notification is sent for dead pets
+
+        let mut pet = create_test_pet_with_evolution(
+            50, 0, // Health = 0 means dead
+            50, 50, 50,
+            EvolutionStage::Child,
+            30.0,
+            100,
+        );
+
+        // Dead pets cannot evolve, so no notification should be provided
+        let result = evolve_pet(&mut pet);
+
+        // Verify that the result indicates pet is dead (no notification)
+        match result {
+            EvolutionResult::PetDead => {
+                // Correct - dead pets don't evolve, no notification needed
+                assert_eq!(pet.evolution_stage, EvolutionStage::Child);
+            },
+            _ => panic!("Should not provide evolution notification for dead pets"),
+        }
+    }
+
+    #[test]
+    fn test_evolution_notification_contains_stage_information() {
+        // **Task 27 Acceptance Criteria Test**
+        // Test that evolution notifications contain information about the new stage
+
+        let test_cases = vec![
+            (EvolutionStage::Egg, EvolutionStage::Baby, 25, 25, 2.0, 5),
+            (EvolutionStage::Baby, EvolutionStage::Child, 45, 45, 8.0, 15),
+            (EvolutionStage::Child, EvolutionStage::Teen, 55, 55, 25.0, 60),
+            (EvolutionStage::Teen, EvolutionStage::Adult, 65, 65, 75.0, 200),
+            (EvolutionStage::Adult, EvolutionStage::Elder, 75, 75, 170.0, 350),
+        ];
+
+        for (initial_stage, expected_final_stage, happiness, health, age, points) in test_cases {
+            let mut pet = create_test_pet_with_evolution(
+                happiness, health, 50, 50, 50,
+                initial_stage,
+                age,
+                points,
+            );
+
+            let result = evolve_pet(&mut pet);
+
+            // Verify that the evolution notification contains specific stage information
+            match result {
+                EvolutionResult::Evolved(new_stage) => {
+                    assert_eq!(new_stage, expected_final_stage);
+                    assert_eq!(pet.evolution_stage, expected_final_stage);
+
+                    // The notification (result) should clearly indicate which stage the pet evolved to
+                    // This allows the player to know exactly what happened
+                },
+                _ => panic!("Evolution should succeed and provide stage notification for {:?} -> {:?}",
+                          initial_stage, expected_final_stage),
+            }
+        }
+    }
+}
+
+/// QA Tests for Task 28: Handle evolution interaction with death mechanics
+///
+/// These tests verify the acceptance criteria: "Evolution requirements properly account for pet death state"
+#[cfg(test)]
+mod task_28_death_mechanics_tests {
+    use super::*;
+    use crate::pet::{Pet, PetState};
+    use chrono::{Duration, Utc};
+
+    // Helper function to create a test pet with specific evolution parameters
+    fn create_test_pet_with_evolution(
+        happiness: u8,
+        health: u8,
+        hunger: u8,
+        energy: u8,
+        cleanliness: u8,
+        evolution_stage: EvolutionStage,
+        age_hours: f64,
+        evolution_points: u32,
+    ) -> Pet {
+        let birth_time = Utc::now() - Duration::milliseconds((age_hours * 3600.0 * 1000.0) as i64);
+        Pet {
+            happiness,
+            health,
+            hunger,
+            energy,
+            cleanliness,
+            last_updated: Utc::now(),
+            evolution_stage,
+            birth_time,
+            evolution_points,
+        }
+    }
+
+    #[test]
+    fn test_can_evolve_dead_pet_always_false() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that can_evolve() always returns false for dead pets regardless of other factors
+
+        // Test dead pets at different evolution stages with otherwise excellent requirements
+        let test_cases = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+        ];
+
+        for stage in test_cases {
+            let dead_pet = create_test_pet_with_evolution(
+                100, // Perfect happiness
+                0,   // Dead (health = 0)
+                100, 100, 100, // Perfect other stats
+                stage,
+                1000.0, // Extremely high age (meets any age requirement)
+                1000,   // Extremely high evolution points (meets any point requirement)
+            );
+
+            assert_eq!(dead_pet.calculate_state(), PetState::Dead,
+                      "Pet should be detected as dead");
+
+            assert!(!can_evolve(&dead_pet),
+                   "Dead pet at stage {:?} should not be able to evolve despite perfect other conditions",
+                   stage);
+        }
+    }
+
+    #[test]
+    fn test_can_evolve_dying_pet_health_boundary() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test pets at the boundary of death (health = 1) vs dead (health = 0)
+        // Ensure that only death (health = 0) prevents evolution, not just low health
+
+        // Create a pet with minimal health but meets ALL evolution requirements
+        let barely_alive_pet = create_test_pet_with_evolution(
+            25, // Meets Egg->Baby happiness requirement (≥20)
+            20, // Meets minimum health requirement (≥20) - just at boundary
+            50, 50, 50,
+            EvolutionStage::Egg,
+            2.0, // Meets age requirement
+            5,   // Meets evolution points requirement
+        );
+
+        assert_ne!(barely_alive_pet.calculate_state(), PetState::Dead,
+                  "Pet with health=20 should not be dead");
+
+        assert!(can_evolve(&barely_alive_pet),
+               "Pet with health=20 should be able to evolve if other requirements are met");
+
+        // Now test a pet with health=1 (below requirements but not dead)
+        let very_sick_pet = create_test_pet_with_evolution(
+            25, // Meets happiness requirement
+            1,  // Below health requirement (≥20) but not dead
+            50, 50, 50,
+            EvolutionStage::Egg,
+            2.0,
+            5,
+        );
+
+        assert_ne!(very_sick_pet.calculate_state(), PetState::Dead,
+                  "Pet with health=1 should not be dead");
+
+        assert!(!can_evolve(&very_sick_pet),
+               "Pet with health=1 should not be able to evolve (fails health requirement)");
+
+        // Finally test the exact death boundary - health = 0 should prevent evolution due to death
+        let mut dead_pet = very_sick_pet.clone();
+        dead_pet.health = 0;
+
+        assert_eq!(dead_pet.calculate_state(), PetState::Dead,
+                  "Pet with health=0 should be dead");
+
+        assert!(!can_evolve(&dead_pet),
+               "Pet with health=0 should not be able to evolve (dead)");
+    }
+
+    #[test]
+    fn test_evolve_pet_dead_returns_pet_dead() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that evolve_pet() returns PetDead result for dead pets
+
+        let mut dead_pet = create_test_pet_with_evolution(
+            100, 0, // Dead pet with perfect other stats
+            100, 100, 100,
+            EvolutionStage::Child,
+            100.0, // More than enough age
+            200,   // More than enough points
+        );
+
+        assert_eq!(dead_pet.calculate_state(), PetState::Dead);
+
+        let result = evolve_pet(&mut dead_pet);
+
+        assert_eq!(result, EvolutionResult::PetDead,
+                  "evolve_pet() should return PetDead for dead pets");
+
+        assert_eq!(dead_pet.evolution_stage, EvolutionStage::Child,
+                  "Dead pet's evolution stage should remain unchanged");
+    }
+
+    #[test]
+    fn test_evolve_pet_death_priority_over_other_failures() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that death state takes priority over other evolution failure reasons
+
+        // Create a dead pet that would fail requirements anyway
+        let mut dead_pet_poor_requirements = create_test_pet_with_evolution(
+            10, // Low happiness (would fail requirements)
+            0,  // Dead
+            10, 10, 10, // Low other stats
+            EvolutionStage::Egg,
+            0.1, // Insufficient age
+            0,   // Insufficient evolution points
+        );
+
+        let result = evolve_pet(&mut dead_pet_poor_requirements);
+
+        // Should return PetDead, not RequirementsNotMet, because death has higher priority
+        assert_eq!(result, EvolutionResult::PetDead,
+                  "Death should take priority over requirements not met");
+
+        // Test dead pet at final stage
+        let mut dead_pet_final_stage = create_test_pet_with_evolution(
+            100, 0, // Dead but otherwise perfect
+            100, 100, 100,
+            EvolutionStage::Elder, // Already at final stage
+            1000.0,
+            1000,
+        );
+
+        let result = evolve_pet(&mut dead_pet_final_stage);
+
+        // Should return PetDead, not AlreadyFinalStage, because death has higher priority
+        assert_eq!(result, EvolutionResult::PetDead,
+                  "Death should take priority over already final stage");
+    }
+
+    #[test]
+    fn test_auto_evolve_pet_dead_returns_empty() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that auto_evolve_pet() returns empty vector for dead pets
+
+        let mut dead_pet = create_test_pet_with_evolution(
+            100, 0, // Dead
+            100, 100, 100,
+            EvolutionStage::Egg, // Starting stage
+            1000.0, // Would allow multiple evolutions if alive
+            1000,   // Would allow multiple evolutions if alive
+        );
+
+        let results = auto_evolve_pet(&mut dead_pet);
+
+        assert!(results.is_empty(),
+               "auto_evolve_pet() should return empty vector for dead pets");
+
+        assert_eq!(dead_pet.evolution_stage, EvolutionStage::Egg,
+                  "Dead pet's evolution stage should remain unchanged");
+    }
+
+    #[test]
+    fn test_pet_dying_during_evolution_sequence() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test theoretical scenario where a pet might die between evolution checks
+        // (This tests the robustness of the death checking in evolution functions)
+
+        let mut pet = create_test_pet_with_evolution(
+            25, 25, // Meets basic requirements
+            50, 50, 50,
+            EvolutionStage::Egg,
+            2.0,
+            5,
+        );
+
+        // Verify pet can evolve initially
+        assert!(can_evolve(&pet), "Pet should initially be able to evolve");
+
+        // Simulate pet dying right before evolution attempt
+        pet.health = 0;
+
+        // Death should be detected and prevent evolution
+        assert!(!can_evolve(&pet), "Pet should not be able to evolve after dying");
+
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::PetDead,
+                  "Evolution should be prevented due to death");
+    }
+
+    #[test]
+    fn test_assess_care_quality_dead_pet_always_poor() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that dead pets always get Poor care quality regardless of stat values
+
+        let test_cases = vec![
+            // Dead pet with otherwise excellent stats
+            create_test_pet_with_evolution(100, 0, 100, 100, 100, EvolutionStage::Child, 10.0, 50),
+            // Dead pet with mixed stats
+            create_test_pet_with_evolution(75, 0, 60, 80, 55, EvolutionStage::Teen, 50.0, 100),
+            // Dead pet with poor stats
+            create_test_pet_with_evolution(10, 0, 20, 15, 25, EvolutionStage::Baby, 5.0, 20),
+        ];
+
+        for (i, dead_pet) in test_cases.iter().enumerate() {
+            assert_eq!(dead_pet.calculate_state(), PetState::Dead,
+                      "Pet {} should be detected as dead", i);
+
+            assert_eq!(assess_care_quality(dead_pet), CareQuality::Poor,
+                      "Dead pet {} should always have Poor care quality regardless of other stats", i);
+        }
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_dead_pet_always_zero() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that dead pets never receive evolution points regardless of time elapsed
+
+        let dead_pet = create_test_pet_with_evolution(
+            100, 0, // Dead but otherwise perfect stats
+            100, 100, 100,
+            EvolutionStage::Adult,
+            100.0,
+            200,
+        );
+
+        assert_eq!(dead_pet.calculate_state(), PetState::Dead);
+
+        // Test various time periods - should always get 0 points
+        let time_periods = vec![0.1, 1.0, 5.0, 24.0, 168.0, 1000.0];
+
+        for hours in time_periods {
+            let points = calculate_evolution_points(&dead_pet, hours);
+            assert_eq!(points, 0,
+                      "Dead pet should get 0 evolution points for {} hours", hours);
+        }
+    }
+
+    #[test]
+    fn test_award_evolution_points_dead_pet_no_change() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that award_evolution_points() doesn't change evolution points for dead pets
+
+        let mut dead_pet = create_test_pet_with_evolution(
+            100, 0, // Dead
+            100, 100, 100,
+            EvolutionStage::Child,
+            20.0,
+            150, // Starting evolution points
+        );
+
+        let initial_points = dead_pet.evolution_points;
+
+        let awarded = award_evolution_points(&mut dead_pet, 10.0);
+
+        assert_eq!(awarded, 0,
+                  "No points should be awarded to dead pets");
+
+        assert_eq!(dead_pet.evolution_points, initial_points,
+                  "Dead pet's evolution points should remain unchanged");
+    }
+
+    #[test]
+    fn test_death_mechanics_integration_with_all_evolution_functions() {
+        // **Task 28 Acceptance Criteria Test**
+        // Comprehensive test that all evolution-related functions properly handle dead pets
+
+        let mut dead_pet = create_test_pet_with_evolution(
+            80, 0, // Dead with good other stats
+            90, 85, 95,
+            EvolutionStage::Baby,
+            50.0, // Plenty of age
+            100,  // Plenty of points initially
+        );
+
+        // Verify pet is detected as dead
+        assert_eq!(dead_pet.calculate_state(), PetState::Dead);
+
+        // Test all evolution functions handle death correctly
+        assert!(!can_evolve(&dead_pet),
+               "can_evolve() should return false for dead pets");
+
+        assert_eq!(evolve_pet(&mut dead_pet), EvolutionResult::PetDead,
+                  "evolve_pet() should return PetDead for dead pets");
+
+        assert!(auto_evolve_pet(&mut dead_pet).is_empty(),
+               "auto_evolve_pet() should return empty for dead pets");
+
+        assert_eq!(assess_care_quality(&dead_pet), CareQuality::Poor,
+                  "assess_care_quality() should return Poor for dead pets");
+
+        assert_eq!(calculate_evolution_points(&dead_pet, 5.0), 0,
+                  "calculate_evolution_points() should return 0 for dead pets");
+
+        let initial_points = dead_pet.evolution_points;
+        assert_eq!(award_evolution_points(&mut dead_pet, 5.0), 0,
+                  "award_evolution_points() should award 0 to dead pets");
+        assert_eq!(dead_pet.evolution_points, initial_points,
+                  "Dead pet evolution points should be unchanged");
+
+        // Verify pet stage remains unchanged throughout all operations
+        assert_eq!(dead_pet.evolution_stage, EvolutionStage::Baby,
+                  "Dead pet evolution stage should remain unchanged");
+    }
+
+    #[test]
+    fn test_evolution_requirements_death_state_consistency() {
+        // **Task 28 Acceptance Criteria Test**
+        // Test that evolution requirements consistently account for death across all stages
+
+        let stages_with_requirements = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+        ];
+
+        for stage in stages_with_requirements {
+            // Get the evolution requirements for this stage
+            let requirements = stage.evolution_requirements().unwrap();
+
+            // Create a dead pet that meets ALL other requirements perfectly
+            let dead_pet = create_test_pet_with_evolution(
+                requirements.min_happiness + 20, // Exceeds requirement
+                0, // Dead (health = 0)
+                80, 80, 80, // Good other stats
+                stage,
+                requirements.min_age_hours + 10.0, // Exceeds requirement
+                requirements.min_evolution_points + 50, // Exceeds requirement
+            );
+
+            // Verify the pet would meet all requirements if not dead
+            assert!(dead_pet.happiness >= requirements.min_happiness,
+                   "Dead pet at {:?} meets happiness requirement", stage);
+            assert!(dead_pet.age_in_hours() >= requirements.min_age_hours,
+                   "Dead pet at {:?} meets age requirement", stage);
+            assert!(dead_pet.evolution_points >= requirements.min_evolution_points,
+                   "Dead pet at {:?} meets evolution points requirement", stage);
+
+            // But death should override all other requirements
+            assert_eq!(dead_pet.calculate_state(), PetState::Dead,
+                      "Pet at {:?} should be detected as dead", stage);
+
+            assert!(!can_evolve(&dead_pet),
+                   "Dead pet at {:?} should not evolve despite meeting other requirements", stage);
+        }
     }
 }
