@@ -154,6 +154,7 @@ pub fn is_quit_key(key: KeyCode) -> bool {
 ///
 /// Returns the current terminal dimensions as (width, height).
 /// This is useful for checking if resize handling is needed.
+#[allow(dead_code)]
 pub fn get_terminal_size() -> Result<(u16, u16), io::Error> {
     size()
 }
@@ -162,6 +163,7 @@ pub fn get_terminal_size() -> Result<(u16, u16), io::Error> {
 ///
 /// Returns the current terminal dimensions as a ratatui Rect
 /// starting at (0, 0) with the current terminal size.
+#[allow(dead_code)]
 pub fn get_terminal_rect() -> Result<Rect, io::Error> {
     let (width, height) = get_terminal_size()?;
     Ok(Rect::new(0, 0, width, height))
@@ -171,6 +173,7 @@ pub fn get_terminal_rect() -> Result<Rect, io::Error> {
 ///
 /// Compares current terminal size with the provided previous size.
 /// Returns true if the terminal size has changed.
+#[allow(dead_code)]
 pub fn has_terminal_resized(last_width: u16, last_height: u16) -> Result<bool, io::Error> {
     let (current_width, current_height) = get_terminal_size()?;
     Ok(current_width != last_width || current_height != last_height)
@@ -180,6 +183,7 @@ pub fn has_terminal_resized(last_width: u16, last_height: u16) -> Result<bool, i
 ///
 /// This function ensures the terminal state remains consistent after a resize.
 /// It can be called when a resize event is detected to refresh the terminal state.
+#[allow(dead_code)]
 pub fn handle_resize() -> Result<(), io::Error> {
     // For now, just ensure terminal state is consistent
     // In more complex scenarios, we might need to reinitialize certain aspects
