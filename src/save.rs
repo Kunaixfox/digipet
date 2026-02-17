@@ -314,6 +314,87 @@ impl SaveData {
     }
 }
 
+/// Atomic save functionality for DigiPet
+impl SaveData {
+    /// Atomically saves pet data to the specified file path
+    ///
+    /// This function implements atomic save by writing to a temporary file first,
+    /// then renaming it to the target file to prevent corruption during save.
+    ///
+    /// # Arguments
+    /// * `file_path` - The target file path to save to
+    ///
+    /// # Returns
+    /// * `Ok(())` if save was successful
+    /// * `Err(SaveError)` if any error occurred during the save process
+    #[allow(dead_code)]
+    pub fn save_pet<P: AsRef<Path>>(&self, file_path: P) -> Result<(), SaveError> {
+        let file_path = file_path.as_ref();
+
+        // Validate the save data before attempting to save
+        self.validate()?;
+
+        // Ensure the parent directory exists
+        if let Some(parent) = file_path.parent() {
+            if !parent.exists() {
+                fs::create_dir_all(parent).map_err(SaveError::from)?;
+            }
+        }
+
+        // Create temporary file path by appending .tmp to the original path
+        let temp_file_path = {
+            let mut temp_path = file_path.to_path_buf();
+            let current_name = temp_path.file_name()
+                .ok_or_else(|| SaveError::Io("Invalid file path".to_string()))?;
+            let temp_name = format!("{}.tmp", current_name.to_string_lossy());
+            temp_path.set_file_name(temp_name);
+            temp_path
+        };
+
+        // Serialize the data to JSON
+        let json_data = self.to_json()?;
+
+        // Write to temporary file first
+        fs::write(&temp_file_path, json_data.as_bytes())
+            .map_err(SaveError::from)?;
+
+        // Atomically rename temp file to target file
+        // This operation is atomic on most file systems and prevents corruption
+        fs::rename(&temp_file_path, file_path)
+            .map_err(SaveError::from)?;
+
+        Ok(())
+    }
+
+    /// Loads pet data from the specified file path
+    ///
+    /// This function reads and deserializes SaveData from a JSON file,
+    /// with comprehensive error handling.
+    ///
+    /// # Arguments
+    /// * `file_path` - The file path to load from
+    ///
+    /// # Returns
+    /// * `Ok(SaveData)` if load was successful
+    /// * `Err(SaveError)` if any error occurred during the load process
+    #[allow(dead_code)]
+    pub fn load_pet<P: AsRef<Path>>(file_path: P) -> Result<SaveData, SaveError> {
+        let file_path = file_path.as_ref();
+
+        // Check if file exists
+        if !file_path.exists() {
+            return Err(SaveError::Io(format!("Save file not found: {}", file_path.display())));
+        }
+
+        // Read the file contents
+        let json_data = fs::read_to_string(file_path)
+            .map_err(SaveError::from)?;
+
+        // Deserialize and validate the data
+        Self::from_json(&json_data)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1207,5 +1288,316 @@ mod tests {
         // Common checks for all platforms
         assert!(path_str.contains("digipet"));
         assert!(save_dir.is_absolute());
+    }
+
+    // Atomic save functionality tests
+
+    #[test]
+    fn test_save_pet_atomic_success() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Create temporary test directory and file
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_atomic_save.json");
+
+        // Clean up any existing test file
+        if test_file.exists() {
+            let _ = fs::remove_file(&test_file);
+        }
+
+        // Test atomic save
+        let result = save_data.save_pet(&test_file);
+        assert!(result.is_ok(), "Save should succeed");
+
+        // Verify file was created and contains valid data
+        assert!(test_file.exists(), "Save file should exist after save");
+
+        let contents = fs::read_to_string(&test_file).expect("Should be able to read saved file");
+        assert!(!contents.is_empty(), "Save file should not be empty");
+        assert!(contents.contains("version"), "Save file should contain version");
+        assert!(contents.contains("1.0.0"), "Save file should contain correct version");
+
+        // Verify we can load the saved data back
+        let loaded_data = SaveData::load_pet(&test_file).expect("Should be able to load saved data");
+        assert_eq!(loaded_data.version, save_data.version);
+        assert_eq!(loaded_data.pet.happiness, save_data.pet.happiness);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_pet_creates_temp_file_then_renames() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_temp_rename.json");
+        let temp_file = temp_dir.join("digipet_test_temp_rename.json.tmp");
+
+        // Clean up any existing files
+        let _ = fs::remove_file(&test_file);
+        let _ = fs::remove_file(&temp_file);
+
+        // Save should succeed
+        let result = save_data.save_pet(&test_file);
+        assert!(result.is_ok(), "Save should succeed");
+
+        // After save, main file should exist and temp file should not
+        assert!(test_file.exists(), "Main save file should exist");
+        assert!(!temp_file.exists(), "Temp file should not exist after successful save");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_pet_creates_parent_directory() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let nested_dir = temp_dir.join("digipet_test_nested").join("subdir");
+        let test_file = nested_dir.join("digipet_save.json");
+
+        // Clean up any existing directory
+        if nested_dir.exists() {
+            let _ = fs::remove_dir_all(&nested_dir);
+        }
+
+        // Parent directory should not exist initially
+        assert!(!nested_dir.exists(), "Parent directory should not exist initially");
+
+        // Save should succeed and create parent directory
+        let result = save_data.save_pet(&test_file);
+        assert!(result.is_ok(), "Save should succeed and create parent directories");
+
+        // Verify directory and file were created
+        assert!(nested_dir.exists(), "Parent directory should be created");
+        assert!(test_file.exists(), "Save file should exist");
+
+        // Clean up
+        let _ = fs::remove_dir_all(&temp_dir.join("digipet_test_nested"));
+    }
+
+    #[test]
+    fn test_save_pet_invalid_data_fails() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = String::new(); // Invalid empty version
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_invalid.json");
+
+        // Save should fail due to invalid data
+        let result = save_data.save_pet(&test_file);
+        assert!(result.is_err(), "Save should fail with invalid data");
+
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Version field is empty"));
+            }
+            _ => panic!("Expected InvalidData error for empty version"),
+        }
+
+        // File should not be created when save fails
+        assert!(!test_file.exists(), "File should not exist after failed save");
+    }
+
+    #[test]
+    fn test_save_pet_permission_denied() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Try to save to an invalid/restricted path that should cause permission error
+        // Use a path that's guaranteed to fail on most systems
+        let invalid_path = if cfg!(windows) {
+            PathBuf::from("C:\\Windows\\System32\\digipet_permission_test.json")
+        } else {
+            PathBuf::from("/root/digipet_permission_test.json")
+        };
+
+        let result = save_data.save_pet(&invalid_path);
+        assert!(result.is_err(), "Save should fail with permission error");
+
+        // Should get either Permission or Io error depending on the system
+        match result.unwrap_err() {
+            SaveError::Permission(_) | SaveError::Io(_) => {
+                // Either error type is acceptable for permission issues
+            }
+            _ => panic!("Expected Permission or Io error for invalid path"),
+        }
+    }
+
+    #[test]
+    fn test_save_pet_invalid_file_path() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Use an empty path which should be invalid
+        let result = save_data.save_pet("");
+        assert!(result.is_err(), "Save should fail with invalid file path");
+
+        match result.unwrap_err() {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("Invalid file path") || msg.contains("No such file") || msg.contains("cannot be created"));
+            }
+            _ => panic!("Expected Io error for invalid file path"),
+        }
+    }
+
+    #[test]
+    fn test_load_pet_success() {
+        let pet = Pet::new();
+        let original_save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load.json");
+
+        // First save the data
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Now load it back
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_ok(), "Load should succeed");
+
+        let loaded_data = result.unwrap();
+        assert_eq!(loaded_data.version, original_save_data.version);
+        assert_eq!(loaded_data.pet.happiness, original_save_data.pet.happiness);
+        assert_eq!(loaded_data.pet_state, original_save_data.pet_state);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_file_not_found() {
+        let non_existent_file = PathBuf::from("/this/file/should/not/exist/digipet.json");
+
+        let result = SaveData::load_pet(&non_existent_file);
+        assert!(result.is_err(), "Load should fail for non-existent file");
+
+        match result.unwrap_err() {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("Save file not found"));
+            }
+            _ => panic!("Expected Io error for file not found"),
+        }
+    }
+
+    #[test]
+    fn test_load_pet_corrupted_file() {
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_corrupted.json");
+
+        // Create a corrupted file (invalid JSON)
+        let corrupted_data = r#"{"invalid": json, "missing": fields, corrupted}"#;
+        fs::write(&test_file, corrupted_data).expect("Should write corrupted file");
+
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Load should fail for corrupted file");
+
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected Serialization error for corrupted file"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_load_roundtrip_with_modified_pet() {
+        // Create pet with specific stats
+        let mut pet = Pet::new();
+        pet.set_happiness(75);
+        pet.set_health(85);
+        pet.set_hunger(40);
+        pet.set_energy(90);
+        pet.set_cleanliness(30);
+
+        let mut save_data = SaveData::new(pet, PetState::Sad);
+        save_data.add_lifetime_hours(123.45);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_roundtrip.json");
+
+        // Save the data
+        save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load it back
+        let loaded_data = SaveData::load_pet(&test_file).expect("Load should succeed");
+
+        // Verify all data matches exactly
+        assert_eq!(loaded_data.version, save_data.version);
+        assert_eq!(loaded_data.pet.happiness, save_data.pet.happiness);
+        assert_eq!(loaded_data.pet.health, save_data.pet.health);
+        assert_eq!(loaded_data.pet.hunger, save_data.pet.hunger);
+        assert_eq!(loaded_data.pet.energy, save_data.pet.energy);
+        assert_eq!(loaded_data.pet.cleanliness, save_data.pet.cleanliness);
+        assert_eq!(loaded_data.pet_state, save_data.pet_state);
+        assert_eq!(loaded_data.total_lifetime_hours, save_data.total_lifetime_hours);
+        assert_eq!(loaded_data.created_at, save_data.created_at);
+        assert_eq!(loaded_data.last_updated, save_data.last_updated);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_atomic_save_prevents_corruption() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_atomic.json");
+
+        // Clean up any existing file
+        let _ = fs::remove_file(&test_file);
+
+        // Save data multiple times to ensure atomic operation works
+        for i in 0..5 {
+            let mut test_data = save_data.clone();
+            test_data.pet.happiness = (i * 20) as u8; // Modify data for each iteration
+
+            let result = test_data.save_pet(&test_file);
+            assert!(result.is_ok(), "Save iteration {} should succeed", i);
+
+            // Verify file exists and can be loaded after each save
+            assert!(test_file.exists(), "File should exist after save {}", i);
+
+            let loaded = SaveData::load_pet(&test_file).expect(&format!("Load should succeed after save {}", i));
+            assert_eq!(loaded.pet.happiness, (i * 20) as u8, "Data should match for iteration {}", i);
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_pet_with_different_pet_states() {
+        let pet = Pet::new();
+        let temp_dir = std::env::temp_dir();
+
+        let states = vec![PetState::Happy, PetState::Sad, PetState::Sick, PetState::Dead];
+
+        for (i, state) in states.iter().enumerate() {
+            let save_data = SaveData::new(pet.clone(), *state);
+            let test_file = temp_dir.join(format!("digipet_test_state_{}.json", i));
+
+            // Save should succeed for all states
+            let result = save_data.save_pet(&test_file);
+            assert!(result.is_ok(), "Save should succeed for state {:?}", state);
+
+            // Load back and verify state is preserved
+            let loaded = SaveData::load_pet(&test_file).expect("Load should succeed");
+            assert_eq!(loaded.pet_state, *state, "Pet state should be preserved");
+
+            // Clean up
+            let _ = fs::remove_file(&test_file);
+        }
     }
 }
