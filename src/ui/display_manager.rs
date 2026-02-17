@@ -216,9 +216,9 @@ impl DisplayManager {
             adaptive_refresh: AdaptiveRefresh {
                 activity_level: ActivityLevel::Low, // Start conservatively for backward compatibility
                 last_activity: now - Duration::from_secs(10), // Long history to ensure rate limiting
-                current_interval: Duration::from_millis(200), // More conservative default
-                min_interval: Duration::from_millis(50),
-                max_interval: Duration::from_millis(500),
+                current_interval: Duration::from_millis(300), // Even more conservative default
+                min_interval: Duration::from_millis(100), // Higher minimum to prevent flickering
+                max_interval: Duration::from_millis(1000), // Higher maximum for idle state
             },
             performance_stats: PerformanceStats::default(),
         }
@@ -298,6 +298,7 @@ impl DisplayManager {
     /// - Component-specific dirty tracking
     /// - Adaptive refresh intervals based on activity
     /// - Performance monitoring
+    /// - Aggressive rate limiting to prevent flickering
     ///
     /// # Arguments
     /// * `pet` - The current pet to check for changes
@@ -321,8 +322,10 @@ impl DisplayManager {
         // Update adaptive refresh interval based on activity
         self.update_adaptive_refresh(now);
 
-        // Use the minimum of adaptive interval and original refresh interval for backward compatibility
-        let effective_interval = std::cmp::min(self.refresh_interval, self.adaptive_refresh.current_interval);
+        // Use the adaptive interval as base, but apply stricter rate limiting
+        let base_interval = self.adaptive_refresh.current_interval;
+        // For aggressive rate limiting, use at least the base refresh interval
+        let effective_interval = std::cmp::max(self.refresh_interval, base_interval);
         let time_based_refresh = now.duration_since(self.last_refresh) >= effective_interval;
 
         // Check if timed refresh interval has passed (for regular updates every second)
@@ -349,12 +352,11 @@ impl DisplayManager {
         // Check if we have a forced refresh request
         let forced_refresh = self.needs_refresh;
 
-        // Determine if any update is needed - maintain backward compatibility
-        // Prioritize change-based updates, but respect rate limiting
+        // More aggressive rate limiting: changes must be significant AND time-based refresh must be ready
+        // This prevents flickering from rapid minor changes
         let should_update = forced_refresh ||
-                          (state_changed && time_based_refresh) ||
                           timed_refresh_needed ||
-                          self.has_dirty_components();
+                          (state_changed && time_based_refresh && self.has_significant_changes(&specific_changes));
 
         if should_update {
             // Update performance statistics
@@ -374,9 +376,9 @@ impl DisplayManager {
             // This ensures subsequent calls don't see stale dirty flags
             self.clear_dirty_flags();
 
-            // Update activity level based on changes
+            // Update activity level based on changes - but don't let high activity override rate limiting
             if state_changed {
-                self.adaptive_refresh.activity_level = ActivityLevel::High;
+                self.adaptive_refresh.activity_level = ActivityLevel::Medium; // More conservative
                 self.adaptive_refresh.last_activity = now;
             }
 
@@ -455,11 +457,11 @@ impl DisplayManager {
             _ => ActivityLevel::Idle,
         };
 
-        // Adjust refresh interval based on activity level
+        // Adjust refresh interval based on activity level - more conservative to prevent flickering
         self.adaptive_refresh.current_interval = match self.adaptive_refresh.activity_level {
-            ActivityLevel::High => self.adaptive_refresh.min_interval,
-            ActivityLevel::Medium => self.adaptive_refresh.min_interval * 2,
-            ActivityLevel::Low => self.adaptive_refresh.min_interval * 4,
+            ActivityLevel::High => self.adaptive_refresh.min_interval * 2, // Was min_interval - now more conservative
+            ActivityLevel::Medium => self.adaptive_refresh.min_interval * 3, // Was * 2 - now more conservative
+            ActivityLevel::Low => self.adaptive_refresh.min_interval * 6,   // Was * 4 - now more conservative
             ActivityLevel::Idle => self.adaptive_refresh.max_interval,
         };
     }
@@ -487,14 +489,23 @@ impl DisplayManager {
         (any_change, changes)
     }
 
-    /// Check if any components are marked as dirty
-    fn has_dirty_components(&self) -> bool {
-        self.dirty_components.full_redraw ||
-        self.dirty_components.pet_display ||
-        self.dirty_components.stats_display ||
-        self.dirty_components.actions_display ||
-        self.dirty_components.status_display ||
-        self.dirty_components.title_display
+
+    /// Check if the changes are significant enough to warrant an immediate update
+    /// This helps prevent flickering from minor or rapid changes
+    fn has_significant_changes(&self, changes: &ComponentChanges) -> bool {
+        // Always consider state changes significant (dead, sleeping, etc.)
+        if changes.state {
+            return true;
+        }
+
+        // Evolution changes are always significant
+        if changes.evolution {
+            return true;
+        }
+
+        // For stats and actions, they're considered significant but still subject to rate limiting
+        // This allows the system to be more selective about what updates get through
+        changes.stats || changes.actions
     }
 
     /// Update render timing statistics
