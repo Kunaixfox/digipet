@@ -1,0 +1,5 @@
+C:\Users\josep\Desktop\digipet\target\debug\deps\task76_action_cooldown_visual_indicators_qa-17cc6dab6fb06ff4.exe: tests\task76_action_cooldown_visual_indicators_qa.rs
+
+C:\Users\josep\Desktop\digipet\target\debug\deps\task76_action_cooldown_visual_indicators_qa-17cc6dab6fb06ff4.d: tests\task76_action_cooldown_visual_indicators_qa.rs
+
+tests\task76_action_cooldown_visual_indicators_qa.rs:
