@@ -5,6 +5,7 @@
 pub mod action_menu;
 pub mod death_screen;
 pub mod display_manager;
+pub mod evolution_popup;
 pub mod feedback;
 pub mod layout;
 pub mod pet_display;
@@ -17,6 +18,7 @@ pub mod status_area;
 pub use action_menu::ActionMenu;
 pub use death_screen::{DeathScreen, RestartOption, PetStats};
 pub use display_manager::{DisplayManager, DisplayStats};
+pub use evolution_popup::EvolutionPopup;
 pub use feedback::{FeedbackManager, FeedbackType, FeedbackStats};
 pub use layout::{UiLayout, LayoutConfig};
 pub use pet_display::PetDisplay;
