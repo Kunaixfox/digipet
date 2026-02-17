@@ -18,6 +18,9 @@ serde_json = "1.0"
 # Time handling dependencies
 chrono = { version = "0.4", features = ["serde"] }
 
+# Random number generation for action effects
+rand = "0.8"
+
 # Signal handling dependencies for graceful shutdown
 signal-hook = "0.3"
 

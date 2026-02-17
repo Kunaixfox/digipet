@@ -251,6 +251,285 @@ fn validate_sleep_action(pet: &Pet) -> ActionValidationResult {
     }
 }
 
+/// Action execution system for performing actions on pets
+use chrono::{DateTime, Utc, Duration};
+use rand::Rng;
+
+/// Action execution result
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActionResult {
+    /// Action succeeded with description of what happened
+    Success(String),
+    /// Action failed with error message
+    Failed(String),
+}
+
+impl ActionResult {
+    /// Returns true if the action was successful
+    pub fn is_success(&self) -> bool {
+        matches!(self, ActionResult::Success(_))
+    }
+
+    /// Returns the message associated with the result
+    pub fn message(&self) -> &str {
+        match self {
+            ActionResult::Success(msg) => msg,
+            ActionResult::Failed(msg) => msg,
+        }
+    }
+}
+
+/// Cooldown tracking for actions
+#[derive(Debug, Clone, Default)]
+pub struct ActionCooldowns {
+    pub last_feed: Option<DateTime<Utc>>,
+    pub last_play: Option<DateTime<Utc>>,
+    pub last_train: Option<DateTime<Utc>>,
+    pub last_clean: Option<DateTime<Utc>>,
+    pub last_sleep: Option<DateTime<Utc>>,
+}
+
+impl ActionCooldowns {
+    /// Check if an action is on cooldown
+    pub fn is_on_cooldown(&self, action: PlayerAction, cooldown_minutes: i64) -> bool {
+        let last_time = match action {
+            PlayerAction::Feed => &self.last_feed,
+            PlayerAction::Play => &self.last_play,
+            PlayerAction::Train => &self.last_train,
+            PlayerAction::Clean => &self.last_clean,
+            PlayerAction::Sleep => &self.last_sleep,
+        };
+
+        if let Some(last) = last_time {
+            let now = Utc::now();
+            let elapsed = now.signed_duration_since(*last);
+            elapsed < Duration::minutes(cooldown_minutes)
+        } else {
+            false
+        }
+    }
+
+    /// Update the cooldown for an action
+    pub fn update_cooldown(&mut self, action: PlayerAction) {
+        let now = Utc::now();
+        match action {
+            PlayerAction::Feed => self.last_feed = Some(now),
+            PlayerAction::Play => self.last_play = Some(now),
+            PlayerAction::Train => self.last_train = Some(now),
+            PlayerAction::Clean => self.last_clean = Some(now),
+            PlayerAction::Sleep => self.last_sleep = Some(now),
+        }
+    }
+}
+
+/// Execute the Feed action on a pet
+///
+/// # Arguments
+/// * `pet` - The pet to feed (will be modified)
+/// * `cooldowns` - The cooldown tracker for actions
+///
+/// # Returns
+/// * `Result<(), String>` - Ok if successful, Err with message if failed
+pub fn execute_feed_action(pet: &mut Pet, cooldowns: &mut ActionCooldowns) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot feed a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_feed_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Feed action is not valid").to_string());
+    }
+
+    // Check cooldown (5 minutes for feed action)
+    if cooldowns.is_on_cooldown(PlayerAction::Feed, 5) {
+        return Err("Pet was fed recently - please wait before feeding again".to_string());
+    }
+
+    // Execute the action: reduce hunger by 20-30 points
+    let mut rng = rand::thread_rng();
+    let hunger_reduction = rng.gen_range(20..=30);
+
+    // Apply hunger reduction with bounds checking
+    pet.hunger = pet.hunger.saturating_sub(hunger_reduction);
+
+    // Update cooldown
+    cooldowns.update_cooldown(PlayerAction::Feed);
+
+    Ok(())
+}
+
+/// Simple execution of feed action for QA tests
+/// This version is designed for testing and uses a simplified cooldown system
+pub fn execute_feed_action_simple(pet: &mut Pet) -> Result<(), String> {
+    use std::sync::Mutex;
+    use std::collections::HashMap;
+
+    // Thread-safe map to track last feeding time per pet (using pet's health+hunger as simple ID)
+    static LAST_FED_MAP: std::sync::OnceLock<Mutex<HashMap<u64, chrono::DateTime<chrono::Utc>>>> = std::sync::OnceLock::new();
+
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot feed a dead pet".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_feed_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Feed action is not valid").to_string());
+    }
+
+    // Create a unique pet identifier for cooldown tracking
+    // Using birth_time + memory address to ensure uniqueness across tests
+    let pet_id = pet.birth_time.timestamp_nanos_opt().unwrap_or(0) as u64 +
+                 std::ptr::addr_of!(*pet) as usize as u64;
+
+    // Check cooldown
+    let map = LAST_FED_MAP.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut last_fed_times = map.lock().unwrap();
+
+    let now = chrono::Utc::now();
+    if let Some(&last_fed) = last_fed_times.get(&pet_id) {
+        let time_since_feeding = now.signed_duration_since(last_fed);
+        if time_since_feeding < chrono::Duration::minutes(5) {
+            return Err("Pet was fed recently - please wait before feeding again".to_string());
+        }
+    }
+
+    // Execute the action: reduce hunger by 20-30 points
+    let mut rng = rand::thread_rng();
+    let hunger_reduction = rng.gen_range(20..=30);
+
+    // Apply hunger reduction with bounds checking
+    pet.hunger = pet.hunger.saturating_sub(hunger_reduction);
+
+    // Update cooldown tracking
+    last_fed_times.insert(pet_id, now);
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod execution_tests {
+    use super::*;
+    use crate::pet::Pet;
+
+    fn create_test_pet() -> Pet {
+        Pet::new()
+    }
+
+    #[test]
+    fn test_action_result_is_success() {
+        let success = ActionResult::Success("test success".to_string());
+        let failed = ActionResult::Failed("test error".to_string());
+
+        assert!(success.is_success());
+        assert!(!failed.is_success());
+    }
+
+    #[test]
+    fn test_action_result_message() {
+        let success = ActionResult::Success("success message".to_string());
+        let failed = ActionResult::Failed("error message".to_string());
+
+        assert_eq!(success.message(), "success message");
+        assert_eq!(failed.message(), "error message");
+    }
+
+    #[test]
+    fn test_action_cooldowns_default() {
+        let cooldowns = ActionCooldowns::default();
+        assert!(cooldowns.last_feed.is_none());
+        assert!(cooldowns.last_play.is_none());
+        assert!(cooldowns.last_train.is_none());
+        assert!(cooldowns.last_clean.is_none());
+        assert!(cooldowns.last_sleep.is_none());
+    }
+
+    #[test]
+    fn test_cooldown_mechanism() {
+        let mut cooldowns = ActionCooldowns::default();
+
+        // Initially no cooldown
+        assert!(!cooldowns.is_on_cooldown(PlayerAction::Feed, 5));
+
+        // Update cooldown
+        cooldowns.update_cooldown(PlayerAction::Feed);
+
+        // Now should be on cooldown
+        assert!(cooldowns.is_on_cooldown(PlayerAction::Feed, 5));
+    }
+
+    #[test]
+    fn test_execute_feed_action_success() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.hunger = 80;
+
+        let result = execute_feed_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Hunger should be reduced
+        assert!(pet.hunger < 80);
+        assert!(pet.hunger >= 50); // Should be reduced by 20-30 from 80
+    }
+
+    #[test]
+    fn test_execute_feed_action_dead_pet() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.health = 0; // Dead pet
+
+        let result = execute_feed_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("dead"));
+    }
+
+    #[test]
+    fn test_execute_feed_action_cooldown() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.hunger = 80;
+
+        // First feed should succeed
+        let result1 = execute_feed_action(&mut pet, &mut cooldowns);
+        assert!(result1.is_ok());
+
+        // Second feed should fail due to cooldown
+        pet.hunger = 80; // Reset hunger
+        let result2 = execute_feed_action(&mut pet, &mut cooldowns);
+        assert!(result2.is_err());
+        let error_msg = result2.unwrap_err();
+        assert!(error_msg.contains("recently") || error_msg.contains("wait"));
+    }
+
+    #[test]
+    fn test_execute_feed_action_bounds() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.hunger = 15; // Low hunger
+
+        let result = execute_feed_action(&mut pet, &mut cooldowns);
+        assert!(result.is_ok());
+
+        // Hunger should not go below 0
+        assert_eq!(pet.hunger, 0);
+    }
+
+    #[test]
+    fn test_execute_feed_action_validation_failure() {
+        let mut pet = create_test_pet();
+        let mut cooldowns = ActionCooldowns::default();
+        pet.hunger = 100; // Not hungry
+
+        let result = execute_feed_action(&mut pet, &mut cooldowns);
+        assert!(result.is_err());
+        let error_msg = result.unwrap_err();
+        assert!(error_msg.contains("not hungry") || error_msg.contains("full"));
+    }
+}
+
 #[cfg(test)]
 mod validation_tests {
     use super::*;
