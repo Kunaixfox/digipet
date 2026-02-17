@@ -14,6 +14,7 @@ use crate::{pet::{Pet, PetState}, sprites};
 use crate::evolution::EvolutionStage;
 
 /// Sprite renderer that handles displaying pet sprites with state-based modifications
+#[allow(dead_code)]
 pub struct SpriteRenderer {
     /// The area allocated for sprite rendering
     area: Rect,
@@ -25,6 +26,7 @@ pub struct SpriteRenderer {
     apply_state_effects: bool,
 }
 
+#[allow(dead_code)]
 impl SpriteRenderer {
     /// Create a new sprite renderer
     ///
@@ -372,6 +374,7 @@ impl SpriteRenderer {
 /// * `pet` - The pet to display
 /// * `area` - The area to render within
 /// * `show_borders` - Whether to show borders around the sprite
+#[allow(dead_code)]
 pub fn render_pet_sprite(frame: &mut Frame, pet: &Pet, area: Rect, show_borders: bool) {
     let renderer = if show_borders {
         SpriteRenderer::new(area)
@@ -407,6 +410,7 @@ pub fn get_sprite_content(pet: &Pet) -> &'static str {
 ///
 /// # Returns
 /// The sprite content as a string
+#[allow(dead_code)]
 pub fn get_sprite_content_with_effects(pet: &Pet, use_state_effects: bool) -> &'static str {
     if use_state_effects {
         sprites::get_display_sprite(pet)
@@ -422,6 +426,7 @@ pub fn get_sprite_content_with_effects(pet: &Pet, use_state_effects: bool) -> &'
 ///
 /// # Returns
 /// A SpriteInfo struct with content and dimensions
+#[allow(dead_code)]
 pub fn get_sprite_info(pet: &Pet) -> sprites::SpriteInfo {
     sprites::get_sprite_info_for_pet(pet)
 }

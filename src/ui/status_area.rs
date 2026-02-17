@@ -12,6 +12,7 @@ use ratatui::{
 
 /// Types of messages that can be displayed in the status area
 #[derive(Debug, Clone, PartialEq)]
+#[allow(dead_code)]
 pub enum MessageType {
     /// Action result messages (e.g., "Pet fed successfully!", "Not enough energy to train")
     ActionResult,
@@ -38,6 +39,7 @@ impl StatusMessage {
     /// # Arguments
     /// * `content` - The message text
     /// * `is_error` - Whether this represents an error condition
+    #[allow(dead_code)]
     pub fn action_result(content: String, is_error: bool) -> Self {
         Self {
             content,
@@ -50,6 +52,7 @@ impl StatusMessage {
     ///
     /// # Arguments
     /// * `content` - The notification text
+    #[allow(dead_code)]
     pub fn notification(content: String) -> Self {
         Self {
             content,
@@ -63,6 +66,7 @@ impl StatusMessage {
     /// # Arguments
     /// * `content` - The system message text
     /// * `is_error` - Whether this represents a system error
+    #[allow(dead_code)]
     pub fn system(content: String, is_error: bool) -> Self {
         Self {
             content,
@@ -72,6 +76,7 @@ impl StatusMessage {
     }
 
     /// Get the appropriate style for this message
+    #[allow(dead_code)]
     fn get_style(&self) -> Style {
         match (&self.message_type, self.is_error) {
             (MessageType::ActionResult, true) => Style::default().fg(Color::Red),
@@ -84,6 +89,7 @@ impl StatusMessage {
 }
 
 /// Status area component that displays messages for action results, notifications, and system messages
+#[allow(dead_code)]
 pub struct StatusArea {
     /// The area allocated for status message display
     area: Rect,
@@ -97,6 +103,7 @@ pub struct StatusArea {
     max_messages: usize,
 }
 
+#[allow(dead_code)]
 impl StatusArea {
     /// Create a new status area component
     ///

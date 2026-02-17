@@ -242,6 +242,7 @@ impl DisplayManager {
     ///
     /// # Returns
     /// `true` if the display was updated, `false` if no update was needed
+    #[allow(dead_code)]
     pub fn update_and_render(&mut self, frame: &mut Frame, save_data: &SaveData) -> bool {
         // Check if message has expired
         if let Some(expires_at) = self.message_expires_at {
@@ -444,6 +445,7 @@ impl Default for DisplayManager {
 
 /// Statistics about the display manager state (for testing/debugging)
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct DisplayStats {
     pub has_previous_snapshot: bool,
     pub last_refresh: Instant,

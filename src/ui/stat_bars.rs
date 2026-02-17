@@ -118,6 +118,7 @@ impl StatBars {
     ///
     /// # Returns
     /// A new StatBars instance without borders
+    #[allow(dead_code)]
     pub fn without_borders(area: Rect) -> Self {
         Self {
             area,
@@ -156,6 +157,7 @@ impl StatBars {
     ///
     /// # Arguments
     /// * `new_area` - The new rectangular area to use for rendering
+    #[allow(dead_code)]
     pub fn update_area(&mut self, new_area: Rect) {
         self.area = new_area;
     }
@@ -164,6 +166,7 @@ impl StatBars {
     ///
     /// # Returns
     /// The rectangular area currently used for rendering
+    #[allow(dead_code)]
     pub fn get_area(&self) -> Rect {
         self.area
     }
@@ -347,6 +350,7 @@ impl StatBars {
     ///
     /// # Returns
     /// A string summarizing current stat levels with color indicators
+    #[allow(dead_code)]
     pub fn get_stat_level_summary(&self, pet: &Pet) -> String {
         let health_level = StatLevel::from_value(pet.health);
         let happiness_level = StatLevel::from_value(pet.happiness);
@@ -371,6 +375,7 @@ impl StatBars {
     ///
     /// # Returns
     /// true if any stats have changed, false otherwise
+    #[allow(dead_code)]
     pub fn has_changes(&self, pet: &Pet) -> bool {
         if let Some(prev) = self.previous_values {
             let current = StatValues::from(pet);
@@ -387,6 +392,7 @@ impl StatBars {
     ///
     /// # Returns
     /// A vector of formatted text lines representing the stat bars
+    #[allow(dead_code)]
     pub fn format_bars_as_text(&self, pet: &Pet) -> Vec<String> {
         let stats = [
             ("Health", pet.health),
