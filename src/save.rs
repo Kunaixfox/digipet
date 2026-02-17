@@ -86,9 +86,9 @@ impl SaveData {
         let now = Utc::now();
         SaveData {
             version: "1.0.0".to_string(),
+            last_updated: now, // Use current time for consistency with created_at
             pet,
             pet_state,
-            last_updated: now,
             created_at: now,
             total_lifetime_hours: 0.0,
         }
@@ -98,6 +98,13 @@ impl SaveData {
     #[allow(dead_code)]
     pub fn update_timestamp(&mut self) {
         self.last_updated = Utc::now();
+    }
+
+    /// Synchronizes SaveData timestamp with Pet's internal timestamp
+    /// This should be called after Pet updates to maintain timestamp consistency
+    #[allow(dead_code)]
+    pub fn sync_timestamp_with_pet(&mut self) {
+        self.last_updated = self.pet.last_updated;
     }
 
     /// Updates the pet data and timestamp
@@ -575,18 +582,17 @@ impl SaveData {
         // Deserialize and validate the data
         let mut save_data = Self::from_json(&json_data)?;
 
-        // Check if pet would die during offline time (death detection only)
-        let offline_hours = save_data.hours_since_last_update();
-        if offline_hours > 0.0 && save_data.pet_state != PetState::Dead {
-            // Create a temporary pet to simulate decay and check for death
-            let mut temp_pet = save_data.pet.clone();
-            let resulting_state = temp_pet.update(offline_hours);
+        // Apply offline time decay using Pet's built-in timestamp tracking
+        if save_data.pet_state != PetState::Dead {
+            // Sync Pet's timestamp with SaveData's timestamp for proper offline calculation
+            save_data.pet.last_updated = save_data.last_updated;
 
-            // If the pet would die during offline time, update to dead state
-            if resulting_state == PetState::Dead {
-                save_data.pet.health = 0;
-                save_data.pet_state = PetState::Dead;
-            }
+            // Use Pet's update_from_offline_time method for proper integration
+            let resulting_state = save_data.pet.update_from_offline_time();
+            save_data.pet_state = resulting_state;
+
+            // Note: SaveData's last_updated timestamp is preserved to allow calculation
+            // of offline time that was applied, while Pet's internal timestamp is now current
         }
 
         Ok(save_data)
@@ -3117,11 +3123,13 @@ mod tests {
         assert_eq!(loaded_save_data.pet_state, PetState::Dead);
         assert_eq!(loaded_save_data.pet.health, 0);
 
-        // Other stats should remain unchanged (only death detection, not full decay)
-        assert_eq!(loaded_save_data.pet.happiness, original_save_data.pet.happiness);
-        assert_eq!(loaded_save_data.pet.hunger, original_save_data.pet.hunger);
-        assert_eq!(loaded_save_data.pet.energy, original_save_data.pet.energy);
-        assert_eq!(loaded_save_data.pet.cleanliness, original_save_data.pet.cleanliness);
+        // Other stats should also have decayed during the 10 hours offline
+        // Expected decay for 10 hours: happiness -20, hunger -30, energy -15, cleanliness -25
+        // Starting from default values (50 each)
+        assert_eq!(loaded_save_data.pet.happiness, 30); // 50 - 20
+        assert_eq!(loaded_save_data.pet.hunger, 20); // 50 - 30
+        assert_eq!(loaded_save_data.pet.energy, 35); // 50 - 15
+        assert_eq!(loaded_save_data.pet.cleanliness, 25); // 50 - 25
 
         // Total lifetime should not be updated yet (that's for Task 18)
         assert_eq!(loaded_save_data.total_lifetime_hours, original_save_data.total_lifetime_hours);
@@ -3159,13 +3167,14 @@ mod tests {
         // Load the data using load_pet function
         let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
 
-        // Pet should still be alive and stats should be unchanged (death detection only)
+        // Pet should still be alive but stats should have decayed (offline decay applied)
         assert_ne!(loaded_save_data.pet_state, PetState::Dead);
         assert!(loaded_save_data.pet.health > 0);
 
-        // Stats should remain the same (only death detection, not full stat update)
-        assert_eq!(loaded_save_data.pet.health, 80);
-        assert_eq!(loaded_save_data.pet.happiness, 80);
+        // Stats should have decayed according to 2-hour offline time
+        // Expected decay for 2 hours: happiness -4, health -2
+        assert_eq!(loaded_save_data.pet.health, 78); // 80 - 2
+        assert_eq!(loaded_save_data.pet.happiness, 76); // 80 - 4
         assert_eq!(loaded_save_data.pet_state, PetState::Happy);
 
         // Total lifetime should not be updated yet
