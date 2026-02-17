@@ -23,6 +23,7 @@ fn create_test_pet_with_stats(happiness: u8, health: u8, hunger: u8, energy: u8,
         birth_time: now,
         evolution_points: 0,
         is_sleeping: false,
+        sleep_start_time: None,
     }
 }
 

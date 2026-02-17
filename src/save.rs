@@ -391,8 +391,9 @@ impl SaveData {
         }
 
         // Check for suspicious patterns that might indicate corruption
+        // Note: "null" is excluded as it's a valid JSON representation of Option<T>: None
         let suspicious_patterns = [
-            "null", "undefined", "NaN", "Infinity", "-Infinity",
+            "undefined", "NaN", "Infinity", "-Infinity",
             "\\x00", "\\u0000", // null bytes
         ];
 
@@ -400,6 +401,21 @@ impl SaveData {
             if json.contains(pattern) {
                 return Err(SaveError::Corruption(
                     format!("Save file contains suspicious pattern: {}", pattern)
+                ));
+            }
+        }
+
+        // Check for obviously problematic null patterns (but allow null in optional fields)
+        let problematic_null_patterns = [
+            "\"pet\": null",
+            "\"pet_state\": null",
+            "\"version\": null",
+        ];
+
+        for pattern in &problematic_null_patterns {
+            if json.contains(pattern) {
+                return Err(SaveError::Corruption(
+                    format!("Save file contains invalid null value: {}", pattern)
                 ));
             }
         }
@@ -2365,11 +2381,19 @@ mod tests {
         let result = SaveData::load_pet(&test_file);
         assert!(result.is_err(), "JSON with wrong field types should be rejected");
 
+        // This could fail for various reasons: validation, deserialization, etc.
         match result.unwrap_err() {
             SaveError::Corruption(msg) => {
-                assert!(msg.contains("suspicious pattern"));
+                // Should be caught by invalid null value or suspicious pattern detection
+                assert!(msg.contains("suspicious pattern") || msg.contains("invalid null value") || msg.contains("JSON"));
             }
-            _ => panic!("Expected Corruption error for suspicious patterns"),
+            SaveError::Serialization(_) => {
+                // Also acceptable - serde deserialization failed due to wrong types
+            }
+            other => {
+                // Print what we got for debugging
+                panic!("Unexpected error type: {:?}", other);
+            }
         }
 
         // Clean up
@@ -3088,7 +3112,7 @@ mod tests {
 
         match result.unwrap_err() {
             SaveError::Corruption(msg) => {
-                assert!(msg.contains("suspicious pattern"));
+                assert!(msg.contains("suspicious pattern") || msg.contains("invalid null value"));
             }
             _ => panic!("Expected Corruption error"),
         }

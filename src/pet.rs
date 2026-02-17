@@ -32,6 +32,8 @@ pub struct Pet {
     pub evolution_points: u32,
     /// Whether the pet is currently sleeping
     pub is_sleeping: bool,
+    /// When the pet started sleeping (None if not sleeping)
+    pub sleep_start_time: Option<DateTime<Utc>>,
 }
 
 impl Default for Pet {
@@ -59,6 +61,7 @@ impl Pet {
             birth_time: now,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         }
     }
 
@@ -254,6 +257,59 @@ impl Pet {
         duration.num_milliseconds() as f64 / (1000.0 * 60.0 * 60.0)
     }
 
+    /// Calculates how long the pet has been sleeping in hours
+    /// Returns 0.0 if the pet is not currently sleeping
+    #[allow(dead_code)]
+    pub fn sleep_duration_hours(&self) -> f64 {
+        match (self.is_sleeping, self.sleep_start_time) {
+            (true, Some(start_time)) => {
+                let now = Utc::now();
+                let duration = now.signed_duration_since(start_time);
+                duration.num_milliseconds() as f64 / (1000.0 * 60.0 * 60.0)
+            },
+            _ => 0.0,
+        }
+    }
+
+    /// Checks if the pet has slept for the minimum duration (1 hour)
+    /// Returns false if not sleeping or hasn't slept long enough
+    #[allow(dead_code)]
+    pub fn has_slept_minimum_duration(&self) -> bool {
+        self.sleep_duration_hours() >= 1.0
+    }
+
+    /// Checks if the pet should automatically wake up (after 8 hours of sleep)
+    #[allow(dead_code)]
+    pub fn should_auto_wake(&self) -> bool {
+        self.sleep_duration_hours() >= 8.0
+    }
+
+    /// Puts the pet to sleep, setting sleep state and start time
+    #[allow(dead_code)]
+    pub fn start_sleep(&mut self) {
+        self.is_sleeping = true;
+        self.sleep_start_time = Some(Utc::now());
+    }
+
+    /// Wakes the pet up, clearing sleep state and start time
+    #[allow(dead_code)]
+    pub fn wake_up(&mut self) {
+        self.is_sleeping = false;
+        self.sleep_start_time = None;
+    }
+
+    /// Processes energy restoration during sleep
+    /// Restores energy at a rate of 20 points per hour of sleep
+    #[allow(dead_code)]
+    pub fn restore_energy_during_sleep(&mut self, hours_elapsed: f64) {
+        if self.is_sleeping && hours_elapsed > 0.0 {
+            let energy_restore_rate = 20.0; // Points per hour
+            let energy_to_restore = (hours_elapsed * energy_restore_rate) as i16;
+            let new_energy = self.energy as i16 + energy_to_restore;
+            self.energy = Self::clamp_stat(new_energy);
+        }
+    }
+
     /// Updates the pet with time-based stat decay and handles state transitions
     ///
     /// This is the main update method that should be called regularly to:
@@ -275,8 +331,22 @@ impl Pet {
             return PetState::Dead;
         }
 
-        // Apply time-based stat decay only if pet is not dead
-        self.decay_stats(hours_elapsed);
+        // Handle sleep mechanics if pet is sleeping
+        if self.is_sleeping {
+            // Restore energy during sleep
+            self.restore_energy_during_sleep(hours_elapsed);
+
+            // Check if pet should automatically wake up after 8 hours
+            if self.should_auto_wake() {
+                self.wake_up();
+            }
+        }
+
+        // Apply time-based stat decay only if pet is not dead and not sleeping
+        // Sleeping pets should not decay stats (except energy restoration)
+        if !self.is_sleeping {
+            self.decay_stats(hours_elapsed);
+        }
 
         // Update the timestamp to current time
         self.update_timestamp();
@@ -332,6 +402,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         }
     }
 
@@ -998,6 +1069,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1018,6 +1090,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1038,6 +1111,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1082,6 +1156,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Happy);
@@ -1108,6 +1183,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
         assert_ne!(pet_not_sad.calculate_state(), PetState::Sad);
 
@@ -1124,6 +1200,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
         assert_ne!(pet_one_critical.calculate_state(), PetState::Sick);
     }
@@ -1286,6 +1363,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         let updated_state = pet.update(0.5); // Small decay
@@ -1352,6 +1430,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         // Even with perfect other stats, dead should take priority
@@ -1584,6 +1663,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
         assert_eq!(pet_two_critical.calculate_state(), PetState::Sick);
 
@@ -1640,6 +1720,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
 
         // Check initial state - let's see what it actually is
@@ -1709,6 +1790,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
         // Sick should take priority over Sad
         assert_eq!(pet_sick_sad_boundary.calculate_state(), PetState::Sick);
@@ -1726,6 +1808,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
         assert_eq!(pet_barely_happy.calculate_state(), PetState::Happy);
 
@@ -1742,6 +1825,7 @@ mod tests {
             birth_time: test_time,
             evolution_points: 0,
             is_sleeping: false,
+            sleep_start_time: None,
         };
         assert_eq!(pet_sad_multi_low.calculate_state(), PetState::Sad);
     }

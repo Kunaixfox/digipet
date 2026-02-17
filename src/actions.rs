@@ -623,8 +623,8 @@ pub fn execute_sleep_action(pet: &mut Pet, cooldowns: &mut ActionCooldowns) -> R
         return Err("Pet went to sleep recently - please wait before putting it to sleep again".to_string());
     }
 
-    // Execute the action: set pet to sleeping state
-    pet.is_sleeping = true;
+    // Execute the action: set pet to sleeping state and record start time
+    pet.start_sleep();
 
     // Update cooldown (though sleeping typically doesn't have a short-term cooldown)
     cooldowns.update_cooldown(PlayerAction::Sleep);
@@ -646,8 +646,39 @@ pub fn execute_sleep_action_simple(pet: &mut Pet) -> Result<(), String> {
         return Err(validation.error_message().unwrap_or("Sleep action is not valid").to_string());
     }
 
-    // Execute the action: set pet to sleeping state
-    pet.is_sleeping = true;
+    // Execute the action: set pet to sleeping state and record start time
+    pet.start_sleep();
+
+    Ok(())
+}
+
+/// Wake up a sleeping pet, respecting minimum sleep duration
+///
+/// # Arguments
+/// * `pet` - The pet to wake up (will be modified)
+///
+/// # Returns
+/// * `Result<(), String>` - Ok if successful, Err with message if failed
+pub fn wake_pet(pet: &mut Pet) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot wake a dead pet".to_string());
+    }
+
+    // Check if pet is actually sleeping
+    if !pet.is_sleeping {
+        return Err("Pet is not currently sleeping".to_string());
+    }
+
+    // Check if pet has slept for minimum duration (1 hour)
+    if !pet.has_slept_minimum_duration() {
+        let sleep_duration = pet.sleep_duration_hours();
+        let remaining = 1.0 - sleep_duration;
+        return Err(format!("Pet must sleep for at least 1 hour. Needs {:.1} more hours", remaining));
+    }
+
+    // Wake up the pet
+    pet.wake_up();
 
     Ok(())
 }
@@ -1721,5 +1752,223 @@ mod clean_action_qa_tests {
         let result2 = execute_clean_action_simple(&mut pet2);
         assert!(result2.is_err(), "Should fail with cleanliness = 100");
         assert_eq!(pet2.cleanliness, 100, "Should remain at 100");
+    }
+}
+
+#[cfg(test)]
+mod sleep_action_qa_tests {
+    use super::*;
+    use crate::pet::Pet;
+    use chrono::Utc;
+
+    fn create_test_pet() -> Pet {
+        Pet::new()
+    }
+
+    /// QA Test 1: Sleep action transitions pet to Sleeping state
+    #[test]
+    fn test_sleep_action_transitions_to_sleeping_state() {
+        let mut pet = create_test_pet();
+        pet.energy = 50; // Pet needs rest
+        pet.is_sleeping = false;
+
+        let result = execute_sleep_action_simple(&mut pet);
+        assert!(result.is_ok(), "Sleep action should succeed");
+        assert!(pet.is_sleeping, "Pet should be in sleeping state after sleep action");
+    }
+
+    /// QA Test 2: Sleep action prevents other actions during sleep
+    #[test]
+    fn test_sleep_prevents_other_actions() {
+        let mut pet = create_test_pet();
+        pet.energy = 50;
+        pet.is_sleeping = true; // Pet is sleeping
+
+        // Test that all other actions are blocked
+        let feed_result = validate_feed_action(&pet);
+        assert!(!feed_result.is_valid(), "Feed should be blocked during sleep");
+        assert!(feed_result.error_message().unwrap().contains("sleeping"),
+               "Feed error should mention sleeping");
+
+        let play_result = validate_play_action(&pet);
+        assert!(!play_result.is_valid(), "Play should be blocked during sleep");
+        assert!(play_result.error_message().unwrap().contains("sleeping"),
+               "Play error should mention sleeping");
+
+        let train_result = validate_train_action(&pet);
+        assert!(!train_result.is_valid(), "Train should be blocked during sleep");
+        assert!(train_result.error_message().unwrap().contains("sleeping"),
+               "Train error should mention sleeping");
+
+        let clean_result = validate_clean_action(&pet);
+        assert!(!clean_result.is_valid(), "Clean should be blocked during sleep");
+        assert!(clean_result.error_message().unwrap().contains("sleeping"),
+               "Clean error should mention sleeping");
+    }
+
+    /// QA Test 3: Sleep action validation works correctly
+    #[test]
+    fn test_sleep_action_validation() {
+        let mut pet = create_test_pet();
+
+        // Test valid case - pet needs rest
+        pet.energy = 50;
+        pet.is_sleeping = false;
+        let result = validate_sleep_action(&pet);
+        assert!(result.is_valid(), "Should be valid when pet needs rest and is not sleeping");
+
+        // Test invalid case - already sleeping
+        pet.is_sleeping = true;
+        let result = validate_sleep_action(&pet);
+        assert!(!result.is_valid(), "Should be invalid when pet is already sleeping");
+        assert!(result.error_message().unwrap().contains("already sleeping"),
+               "Should explain pet is already sleeping");
+
+        // Test invalid case - energy already full
+        pet.is_sleeping = false;
+        pet.energy = 100;
+        let result = validate_sleep_action(&pet);
+        assert!(!result.is_valid(), "Should be invalid when energy is already full");
+        assert!(result.error_message().unwrap().contains("energized") ||
+               result.error_message().unwrap().contains("doesn't need sleep"),
+               "Should explain pet doesn't need sleep");
+    }
+
+    /// QA Test 4: Sleep action rejects dead pets
+    #[test]
+    fn test_sleep_action_rejects_dead_pets() {
+        let mut pet = create_test_pet();
+        pet.health = 0; // Dead pet
+        pet.energy = 50; // Needs rest but is dead
+
+        let result = execute_sleep_action_simple(&mut pet);
+        assert!(result.is_err(), "Sleep action should fail for dead pets");
+        assert!(result.unwrap_err().contains("dead"),
+               "Error message should mention pet is dead");
+
+        // Sleeping state should not change for dead pets
+        assert!(!pet.is_sleeping, "Dead pet should not enter sleeping state");
+    }
+
+    /// QA Test 5: Sleep has minimum duration (should not wake up immediately)
+    #[test]
+    fn test_sleep_has_minimum_duration() {
+        let mut pet = create_test_pet();
+        pet.energy = 50;
+
+        // Put pet to sleep
+        let result = execute_sleep_action_simple(&mut pet);
+        assert!(result.is_ok(), "Sleep action should succeed");
+        assert!(pet.is_sleeping, "Pet should be sleeping");
+        assert!(pet.sleep_start_time.is_some(), "Sleep start time should be recorded");
+
+        // Try to wake up immediately - should fail due to minimum duration
+        let wake_result = wake_pet(&mut pet);
+        assert!(wake_result.is_err(), "Should not be able to wake pet immediately");
+        assert!(pet.is_sleeping, "Pet should still be sleeping");
+
+        // Verify minimum duration check works
+        assert!(!pet.has_slept_minimum_duration(), "Pet should not have slept minimum duration yet");
+        assert_eq!(pet.sleep_duration_hours(), 0.0, "Sleep duration should be approximately 0");
+    }
+
+    /// QA Test 6: Automatic wake after 8 hours
+    #[test]
+    fn test_automatic_wake_after_8_hours() {
+        let mut pet = create_test_pet();
+        pet.energy = 50;
+
+        // Put pet to sleep
+        let result = execute_sleep_action_simple(&mut pet);
+        assert!(result.is_ok(), "Sleep action should succeed");
+        assert!(pet.is_sleeping, "Pet should be sleeping");
+
+        // Simulate 8+ hours of sleep by manually setting sleep start time
+        use chrono::Duration;
+        pet.sleep_start_time = Some(Utc::now() - Duration::hours(9));
+
+        // Verify pet should wake up automatically
+        assert!(pet.should_auto_wake(), "Pet should be ready to auto-wake after 8+ hours");
+
+        // Call update to trigger automatic wake-up
+        pet.update(1.0); // 1 hour update should trigger wake-up
+        assert!(!pet.is_sleeping, "Pet should have automatically woken up");
+        assert!(pet.sleep_start_time.is_none(), "Sleep start time should be cleared");
+    }
+
+    /// QA Test 7: Energy restoration during sleep
+    #[test]
+    fn test_energy_restoration_during_sleep() {
+        let mut pet = create_test_pet();
+        pet.energy = 30; // Low energy
+        let initial_energy = pet.energy;
+
+        // Put pet to sleep
+        let result = execute_sleep_action_simple(&mut pet);
+        assert!(result.is_ok(), "Sleep action should succeed");
+        assert!(pet.is_sleeping, "Pet should be sleeping");
+
+        // Simulate 2 hours of sleep by calling update
+        pet.update(2.0);
+
+        // Energy should have been restored (20 points per hour * 2 hours = 40 points)
+        // Initial: 30, restored: 40, total: 70
+        let expected_energy = initial_energy + 40; // 30 + 40 = 70
+        assert_eq!(pet.energy, expected_energy, "Energy should be restored during sleep");
+        assert!(pet.is_sleeping, "Pet should still be sleeping after 2 hours");
+
+        // Test that energy is capped at 100
+        pet.energy = 90;
+        pet.update(1.0); // 1 hour should restore 20 points, but cap at 100
+        assert_eq!(pet.energy, 100, "Energy should be capped at 100 during sleep restoration");
+    }
+
+    /// QA Test 8: Comprehensive acceptance criteria validation
+    #[test]
+    fn test_sleep_system_comprehensive_acceptance_criteria() {
+        let mut pet = create_test_pet();
+        pet.energy = 40; // Pet needs rest
+        pet.health = 80; // Ensure pet is alive
+
+        let initial_sleeping_state = pet.is_sleeping;
+        assert!(!initial_sleeping_state, "Pet should start awake");
+
+        // Execute sleep action
+        let result = execute_sleep_action_simple(&mut pet);
+        assert!(result.is_ok(), "Sleep action should succeed with valid conditions");
+
+        // Verify all acceptance criteria are now implemented:
+
+        // 1. Sleep action transitions pet to Sleeping state ✓
+        assert!(pet.is_sleeping, "PASS: Pet should transition to sleeping state");
+        assert!(pet.sleep_start_time.is_some(), "PASS: Sleep start time should be recorded");
+
+        // 2. Prevents other actions during sleep ✓ (verified above in separate test)
+
+        // 3. Sleep has minimum duration ✓
+        assert!(!pet.has_slept_minimum_duration(), "PASS: Pet should not meet minimum duration initially");
+        let wake_result = wake_pet(&mut pet);
+        assert!(wake_result.is_err(), "PASS: Should not be able to wake pet before minimum duration");
+
+        // 4. Automatic wake after 8 hours ✓
+        use chrono::Duration;
+        pet.sleep_start_time = Some(Utc::now() - Duration::hours(9)); // Simulate 9 hours of sleep
+        assert!(pet.should_auto_wake(), "PASS: Pet should be ready to auto-wake after 8+ hours");
+
+        // 5. Energy restoration during sleep ✓
+        let initial_energy = pet.energy;
+        pet.restore_energy_during_sleep(1.0); // Simulate 1 hour of sleep
+        assert!(pet.energy > initial_energy, "PASS: Energy should be restored during sleep");
+
+        // Test that update method handles automatic wake-up
+        pet.update(1.0);
+        assert!(!pet.is_sleeping, "PASS: Pet should automatically wake up after 8+ hours");
+        assert!(pet.sleep_start_time.is_none(), "PASS: Sleep start time should be cleared after waking");
+
+        println!("SUCCESS: All sleep duration and wake system features are now fully implemented!");
+        println!("✓ Minimum sleep duration (1 hour)");
+        println!("✓ Automatic wake after 8 hours");
+        println!("✓ Energy restoration during sleep (20 points/hour)");
+        println!("✓ Manual wake functionality with duration validation");
     }
 }
