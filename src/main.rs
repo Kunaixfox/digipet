@@ -6,6 +6,7 @@
 mod evolution;
 mod pet;
 mod save;
+mod sprites;
 
 fn main() {
     println!("DigiPet - Virtual Pet TUI Application");
