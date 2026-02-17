@@ -387,7 +387,7 @@ impl SleepDisplay {
         match &self.sleep_status {
             SleepStatus::Sleeping { duration, .. } => {
                 let progress = duration.num_minutes() as f32 / (target_sleep_hours * 60) as f32;
-                progress.min(1.0).max(0.0)
+                progress.clamp(0.0, 1.0)
             }
             _ => 0.0,
         }
