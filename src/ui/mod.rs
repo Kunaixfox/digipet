@@ -3,6 +3,7 @@
 /// This module contains all user interface components and layout management
 /// for the terminal-based user interface.
 pub mod action_menu;
+pub mod cooldown_display;
 pub mod death_screen;
 pub mod display_manager;
 pub mod evolution_popup;
@@ -16,6 +17,7 @@ pub mod stats_panel;
 pub mod status_area;
 
 pub use action_menu::ActionMenu;
+pub use cooldown_display::{CooldownDisplay, CooldownDisplayMode, CooldownInfo};
 pub use death_screen::{DeathScreen, RestartOption, PetStats};
 pub use display_manager::{DisplayManager, DisplayStats};
 pub use evolution_popup::EvolutionPopup;
