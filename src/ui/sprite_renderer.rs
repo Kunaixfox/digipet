@@ -10,8 +10,6 @@ use ratatui::{
     Frame,
 };
 use crate::{pet::{Pet, PetState}, sprites};
-#[cfg(test)]
-use crate::evolution::EvolutionStage;
 
 /// Sprite renderer that handles displaying pet sprites with state-based modifications
 #[allow(dead_code)]

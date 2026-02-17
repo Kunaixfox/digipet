@@ -945,7 +945,6 @@ mod tests {
     #[test]
     fn test_task84_startup_screen_integration_with_save_system() {
         // This test verifies complete integration with the save system
-        use std::path::PathBuf;
         use std::fs;
         use std::env;
 

@@ -418,7 +418,6 @@ impl ActionMenu {
 mod tests {
     use super::*;
     use crate::actions::{PlayerAction, ActionValidationResult, validate_action, get_action_status, ActionCooldowns};
-    use crate::pet::Pet;
     use ratatui::layout::Rect;
 
     #[test]

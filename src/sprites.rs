@@ -843,7 +843,7 @@ mod tests {
         // **Task 69 Acceptance Criteria Test**
         // Test: "Pet sprite changes based on current PetState (Happy, Sad, Sick, Sleeping, Dead)"
 
-        use crate::pet::{Pet, PetState};
+        use crate::pet::Pet;
 
         let stages = vec![
             EvolutionStage::Egg,

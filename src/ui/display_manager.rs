@@ -869,7 +869,7 @@ pub struct DisplayStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pet::{Pet, PetState};
+    use crate::pet::Pet;
     use crate::save::SaveData;
     use std::thread;
 

@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn test_pet_action_integration_execute_action() {
         let mut pet = create_test_pet();
-        let mut cooldowns = ActionCooldowns::default();
+        let cooldowns = ActionCooldowns::default();
 
         // Test executing an action through Pet integration
         let result = pet.execute_action(PlayerAction::Feed);
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn test_pet_action_integration_execute_action_detailed() {
         let mut pet = create_test_pet();
-        let mut cooldowns = ActionCooldowns::default();
+        let cooldowns = ActionCooldowns::default();
 
         // Test executing an action with detailed results through Pet integration
         let result = pet.execute_action_detailed(PlayerAction::Feed);
@@ -170,7 +170,7 @@ mod tests {
         println!("=== TASK 52 QA TEST: Pet Struct Action System Integration ===");
 
         let mut pet = create_test_pet();
-        let mut cooldowns = ActionCooldowns::default();
+        let cooldowns = ActionCooldowns::default();
         let config = ActionCooldownConfig::default();
 
         println!("Testing Pet struct can execute actions through integrated action system interface...");
@@ -245,7 +245,7 @@ mod tests {
         println!("=== TASK 52 QA TEST: Integration Trait Functionality ===");
 
         let mut pet = create_test_pet();
-        let mut cooldowns = ActionCooldowns::default();
+        let cooldowns = ActionCooldowns::default();
         let config = ActionCooldownConfig::default();
 
         println!("Verifying Pet struct implements PetActionIntegration trait...");
@@ -280,7 +280,7 @@ mod tests {
         use super::PetActionIntegration;
 
         let mut pet = create_test_pet();
-        let mut cooldowns = ActionCooldowns::default();
+        let cooldowns = ActionCooldowns::default();
         let config = ActionCooldownConfig::default();
 
         println!("Demonstrating: Pet struct can execute actions through integrated action system interface");
