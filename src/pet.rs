@@ -112,6 +112,55 @@ impl Pet {
         self.cleanliness = Self::clamp_stat(new_value);
     }
 
+    /// Calculates the current state of the pet based on stat values
+    ///
+    /// State priority (checked in order):
+    /// 1. Dead - health is 0
+    /// 2. Sick - health is very low (≤20) or multiple stats are critically low
+    /// 3. Sad - happiness is low (≤30) or most stats are below average
+    /// 4. Happy - most stats are good (≥60)
+    /// 5. Default - returns Happy if no other conditions match
+    #[allow(dead_code)]
+    pub fn calculate_state(&self) -> PetState {
+        // Check for death first (highest priority)
+        if self.health == 0 {
+            return PetState::Dead;
+        }
+
+        // Check for sickness - very low health or critically low stats
+        if self.health <= 20 {
+            return PetState::Sick;
+        }
+
+        // Count critically low stats (≤10)
+        let critical_stats = [self.happiness, self.hunger, self.energy, self.cleanliness]
+            .iter()
+            .filter(|&&stat| stat <= 10)
+            .count();
+
+        if critical_stats >= 2 {
+            return PetState::Sick;
+        }
+
+        // Check for sadness - low happiness or multiple low stats
+        if self.happiness <= 30 {
+            return PetState::Sad;
+        }
+
+        // Count low stats (≤40)
+        let low_stats = [self.health, self.happiness, self.hunger, self.energy, self.cleanliness]
+            .iter()
+            .filter(|&&stat| stat <= 40)
+            .count();
+
+        if low_stats >= 3 {
+            return PetState::Sad;
+        }
+
+        // Default to Happy if pet is in decent condition
+        PetState::Happy
+    }
+
     /// Applies stat decay based on elapsed time duration
     ///
     /// Stats decay at different rates over time:
@@ -142,6 +191,33 @@ impl Pet {
         self.adjust_hunger(-(hunger_decay));
         self.adjust_energy(-(energy_decay));
         self.adjust_cleanliness(-(cleanliness_decay));
+    }
+
+    /// Updates the pet with time-based stat decay and handles state transitions
+    ///
+    /// This is the main update method that should be called regularly to:
+    /// 1. Check if pet is already dead - if so, block further updates
+    /// 2. Apply stat decay based on elapsed time (if not dead)
+    /// 3. Handle any state transitions based on current stat values
+    /// 4. Return the current pet state after updates
+    ///
+    /// # Arguments
+    /// * `hours_elapsed` - Number of hours that have passed since last update
+    ///
+    /// # Returns
+    /// * `PetState` - The current state of the pet after applying updates
+    #[allow(dead_code)]
+    pub fn update(&mut self, hours_elapsed: f64) -> PetState {
+        // Check if pet is already dead - if so, block further updates
+        if self.health == 0 {
+            return PetState::Dead;
+        }
+
+        // Apply time-based stat decay only if pet is not dead
+        self.decay_stats(hours_elapsed);
+
+        // Calculate and return current state based on updated stats
+        self.calculate_state()
     }
 }
 
@@ -785,5 +861,1073 @@ mod tests {
         assert_eq!(pet.hunger, 50);
         assert_eq!(pet.energy, 50);
         assert_eq!(pet.cleanliness, 50);
+    }
+
+    // Tests for PetState calculation from stats (Task 6)
+
+    #[test]
+    fn test_calculate_state_dead() {
+        // Pet with health = 0 should be Dead regardless of other stats
+        let pet = Pet {
+            happiness: 100,
+            health: 0,  // Dead condition
+            hunger: 100,
+            energy: 100,
+            cleanliness: 100,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+    }
+
+    #[test]
+    fn test_calculate_state_dead_with_all_zero_stats() {
+        // Pet with all stats at 0 should be Dead
+        let pet = Pet {
+            happiness: 0,
+            health: 0,  // Dead condition
+            hunger: 0,
+            energy: 0,
+            cleanliness: 0,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+    }
+
+    #[test]
+    fn test_calculate_state_sick_low_health() {
+        // Pet with very low health (≤20) should be Sick
+        let pet = Pet {
+            happiness: 80,
+            health: 20,  // Sick condition - at threshold
+            hunger: 70,
+            energy: 60,
+            cleanliness: 50,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sick);
+    }
+
+    #[test]
+    fn test_calculate_state_sick_very_low_health() {
+        // Pet with health below 20 should be Sick
+        let pet = Pet {
+            happiness: 90,
+            health: 15,  // Sick condition - below threshold
+            hunger: 80,
+            energy: 70,
+            cleanliness: 60,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sick);
+    }
+
+    #[test]
+    fn test_calculate_state_sick_multiple_critical_stats() {
+        // Pet with 2+ critically low stats (≤10) should be Sick
+        let pet = Pet {
+            happiness: 5,   // Critical
+            health: 30,     // Above sick threshold
+            hunger: 8,      // Critical
+            energy: 40,     // Not critical
+            cleanliness: 50, // Not critical
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sick);
+    }
+
+    #[test]
+    fn test_calculate_state_sick_three_critical_stats() {
+        // Pet with 3 critically low stats should be Sick
+        let pet = Pet {
+            happiness: 10,  // Critical
+            health: 25,     // Above sick threshold
+            hunger: 5,      // Critical
+            energy: 8,      // Critical
+            cleanliness: 60, // Not critical
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sick);
+    }
+
+    #[test]
+    fn test_calculate_state_sad_low_happiness() {
+        // Pet with low happiness (≤30) should be Sad
+        let pet = Pet {
+            happiness: 30,  // Sad condition - at threshold
+            health: 50,
+            hunger: 60,
+            energy: 70,
+            cleanliness: 80,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sad);
+    }
+
+    #[test]
+    fn test_calculate_state_sad_very_low_happiness() {
+        // Pet with happiness below 30 should be Sad
+        let pet = Pet {
+            happiness: 25,  // Sad condition - below threshold
+            health: 70,
+            hunger: 60,
+            energy: 50,
+            cleanliness: 80,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sad);
+    }
+
+    #[test]
+    fn test_calculate_state_sad_multiple_low_stats() {
+        // Pet with 3+ low stats (≤40) should be Sad
+        let pet = Pet {
+            happiness: 50,  // Not low
+            health: 40,     // Low
+            hunger: 35,     // Low
+            energy: 30,     // Low
+            cleanliness: 60, // Not low
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sad);
+    }
+
+    #[test]
+    fn test_calculate_state_sad_all_stats_low() {
+        // Pet with all stats low should be Sad
+        let pet = Pet {
+            happiness: 40,  // Low
+            health: 35,     // Low
+            hunger: 30,     // Low
+            energy: 25,     // Low
+            cleanliness: 40, // Low
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Sad);
+    }
+
+    #[test]
+    fn test_calculate_state_happy_default() {
+        // Pet with default balanced stats should be Happy
+        let pet = Pet::new(); // All stats at 50
+
+        assert_eq!(pet.calculate_state(), PetState::Happy);
+    }
+
+    #[test]
+    fn test_calculate_state_happy_good_stats() {
+        // Pet with good stats should be Happy
+        let pet = Pet {
+            happiness: 80,
+            health: 70,
+            hunger: 60,
+            energy: 75,
+            cleanliness: 65,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Happy);
+    }
+
+    #[test]
+    fn test_calculate_state_happy_perfect_stats() {
+        // Pet with perfect stats should be Happy
+        let pet = Pet {
+            happiness: 100,
+            health: 100,
+            hunger: 100,
+            energy: 100,
+            cleanliness: 100,
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Happy);
+    }
+
+    #[test]
+    fn test_calculate_state_happy_mixed_stats() {
+        // Pet with mixed stats that don't trigger other conditions should be Happy
+        let pet = Pet {
+            happiness: 45,  // Above sad threshold
+            health: 50,     // Above sick threshold
+            hunger: 60,     // Good
+            energy: 30,     // Low but only 2 low stats total
+            cleanliness: 70, // Good
+        };
+
+        assert_eq!(pet.calculate_state(), PetState::Happy);
+    }
+
+    #[test]
+    fn test_calculate_state_boundary_conditions() {
+        // Test boundary conditions for state transitions
+
+        // Health at 21 should not be sick (needs ≤20)
+        let pet_not_sick = Pet {
+            happiness: 50,
+            health: 21,     // Just above sick threshold
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_ne!(pet_not_sick.calculate_state(), PetState::Sick);
+
+        // Happiness at 31 should not be sad (needs ≤30)
+        let pet_not_sad = Pet {
+            happiness: 31,  // Just above sad threshold
+            health: 50,
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_ne!(pet_not_sad.calculate_state(), PetState::Sad);
+
+        // Only 1 critical stat should not be sick (needs ≥2)
+        let pet_one_critical = Pet {
+            happiness: 5,   // Critical
+            health: 50,
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_ne!(pet_one_critical.calculate_state(), PetState::Sick);
+    }
+
+    #[test]
+    fn test_calculate_state_priority_order() {
+        // Test that Dead has highest priority
+        let dead_but_otherwise_good = Pet {
+            happiness: 100,
+            health: 0,      // Dead - should override all other conditions
+            hunger: 100,
+            energy: 100,
+            cleanliness: 100,
+        };
+        assert_eq!(dead_but_otherwise_good.calculate_state(), PetState::Dead);
+
+        // Test that Sick has priority over Sad
+        let sick_and_sad = Pet {
+            happiness: 25,  // Would be sad
+            health: 15,     // Sick condition - should override sad
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_eq!(sick_and_sad.calculate_state(), PetState::Sick);
+    }
+
+    #[test]
+    fn test_calculate_state_edge_cases() {
+        // Test edge cases with stats at exact thresholds
+
+        // Exactly at critical threshold (10) - should count as critical
+        let at_critical_threshold = Pet {
+            happiness: 10,  // Critical threshold
+            health: 50,
+            hunger: 10,     // Critical threshold (2 critical stats)
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_eq!(at_critical_threshold.calculate_state(), PetState::Sick);
+
+        // Exactly at low threshold (40) - should count as low
+        let at_low_threshold = Pet {
+            happiness: 50,
+            health: 40,     // Low threshold
+            hunger: 40,     // Low threshold
+            energy: 40,     // Low threshold (3 low stats)
+            cleanliness: 50,
+        };
+        assert_eq!(at_low_threshold.calculate_state(), PetState::Sad);
+    }
+
+    // Tests for real-time update system (Task 7)
+
+    #[test]
+    fn test_update_no_time_elapsed() {
+        let mut pet = Pet::new(); // all stats start at 50
+        let initial_state = pet.calculate_state();
+
+        // Update with no time elapsed
+        let updated_state = pet.update(0.0);
+
+        // Stats should remain unchanged
+        assert_eq!(pet.happiness, 50);
+        assert_eq!(pet.health, 50);
+        assert_eq!(pet.hunger, 50);
+        assert_eq!(pet.energy, 50);
+        assert_eq!(pet.cleanliness, 50);
+
+        // State should remain the same
+        assert_eq!(updated_state, initial_state);
+        assert_eq!(updated_state, PetState::Happy);
+    }
+
+    #[test]
+    fn test_update_negative_time() {
+        let mut pet = Pet::new(); // all stats start at 50
+        let initial_state = pet.calculate_state();
+
+        // Update with negative time
+        let updated_state = pet.update(-1.0);
+
+        // Stats should remain unchanged (no decay for negative time)
+        assert_eq!(pet.happiness, 50);
+        assert_eq!(pet.health, 50);
+        assert_eq!(pet.hunger, 50);
+        assert_eq!(pet.energy, 50);
+        assert_eq!(pet.cleanliness, 50);
+
+        // State should remain the same
+        assert_eq!(updated_state, initial_state);
+        assert_eq!(updated_state, PetState::Happy);
+    }
+
+    #[test]
+    fn test_update_applies_stat_decay() {
+        let mut pet = Pet::new(); // all stats start at 50
+
+        // Update with 1 hour elapsed
+        let updated_state = pet.update(1.0);
+
+        // Verify stats have decayed according to decay rates
+        // happiness: 50 - 2 = 48
+        // health: 50 - 1 = 49
+        // hunger: 50 - 3 = 47
+        // energy: 50 - 1 = 49 (1.5 floors to 1)
+        // cleanliness: 50 - 2 = 48 (2.5 floors to 2)
+        assert_eq!(pet.happiness, 48);
+        assert_eq!(pet.health, 49);
+        assert_eq!(pet.hunger, 47);
+        assert_eq!(pet.energy, 49);
+        assert_eq!(pet.cleanliness, 48);
+
+        // Should still be Happy since stats are not critically low
+        assert_eq!(updated_state, PetState::Happy);
+    }
+
+    #[test]
+    fn test_update_handles_state_transition_to_sad() {
+        let mut pet = Pet {
+            happiness: 35,  // Close to sad threshold
+            health: 50,
+            hunger: 45,
+            energy: 48,
+            cleanliness: 40,
+        };
+
+        // Update with enough time to push happiness below sad threshold
+        let updated_state = pet.update(3.0); // 3 hours: happiness 35 - 6 = 29
+
+        // Verify happiness dropped below 30 (sad threshold)
+        assert_eq!(pet.happiness, 29);
+
+        // Should transition to Sad state
+        assert_eq!(updated_state, PetState::Sad);
+    }
+
+    #[test]
+    fn test_update_handles_state_transition_to_sick() {
+        let mut pet = Pet {
+            happiness: 25,
+            health: 25,     // Above sick threshold initially
+            hunger: 30,
+            energy: 35,
+            cleanliness: 20,
+        };
+
+        // Update with enough time to push health below sick threshold
+        let updated_state = pet.update(10.0); // 10 hours: health 25 - 10 = 15
+
+        // Verify health dropped below 20 (sick threshold)
+        assert_eq!(pet.health, 15);
+
+        // Should transition to Sick state
+        assert_eq!(updated_state, PetState::Sick);
+    }
+
+    #[test]
+    fn test_update_handles_state_transition_to_dead() {
+        let mut pet = Pet {
+            happiness: 10,
+            health: 5,      // Very low health
+            hunger: 15,
+            energy: 20,
+            cleanliness: 10,
+        };
+
+        // Update with enough time to drop health to 0
+        let updated_state = pet.update(10.0); // 10 hours: health 5 - 10 = 0 (clamped)
+
+        // Verify health reached 0
+        assert_eq!(pet.health, 0);
+
+        // Should transition to Dead state
+        assert_eq!(updated_state, PetState::Dead);
+    }
+
+    #[test]
+    fn test_update_multiple_applications() {
+        let mut pet = Pet::new(); // all stats start at 50
+
+        // Apply multiple updates
+        let state1 = pet.update(2.0);  // 2 hours
+        let state2 = pet.update(3.0);  // another 3 hours (5 total)
+
+        // Should be equivalent to applying 5 hours of decay total
+        // happiness: 50 - 4 - 6 = 40
+        // health: 50 - 2 - 3 = 45
+        // hunger: 50 - 6 - 9 = 35
+        // energy: 50 - 3 - 4 = 43
+        // cleanliness: 50 - 5 - 7 = 38
+        assert_eq!(pet.happiness, 40);
+        assert_eq!(pet.health, 45);
+        assert_eq!(pet.hunger, 35);
+        assert_eq!(pet.energy, 43);
+        assert_eq!(pet.cleanliness, 38);
+
+        // First state should be Happy (stats not critically low yet)
+        assert_eq!(state1, PetState::Happy);
+        // Second state should be Sad (3 stats ≤40: happiness, hunger, cleanliness)
+        assert_eq!(state2, PetState::Sad);
+    }
+
+    #[test]
+    fn test_update_with_fractional_hours() {
+        let mut pet = Pet::new(); // all stats start at 50
+
+        // Update with fractional hours
+        let updated_state = pet.update(1.5);
+
+        // Expected decay (floored):
+        // happiness: 50 - floor(2.0 * 1.5) = 50 - 3 = 47
+        // health: 50 - floor(1.0 * 1.5) = 50 - 1 = 49
+        // hunger: 50 - floor(3.0 * 1.5) = 50 - 4 = 46
+        // energy: 50 - floor(1.5 * 1.5) = 50 - 2 = 48
+        // cleanliness: 50 - floor(2.5 * 1.5) = 50 - 3 = 47
+        assert_eq!(pet.happiness, 47);
+        assert_eq!(pet.health, 49);
+        assert_eq!(pet.hunger, 46);
+        assert_eq!(pet.energy, 48);
+        assert_eq!(pet.cleanliness, 47);
+
+        assert_eq!(updated_state, PetState::Happy);
+    }
+
+    #[test]
+    fn test_update_state_consistency() {
+        let mut pet = Pet::new();
+
+        // Update and verify state matches calculate_state()
+        let update_state = pet.update(2.0);
+        let calculated_state = pet.calculate_state();
+
+        assert_eq!(update_state, calculated_state);
+    }
+
+    #[test]
+    fn test_update_bounds_enforcement() {
+        let mut pet = Pet {
+            happiness: 5,
+            health: 3,
+            hunger: 8,
+            energy: 10,
+            cleanliness: 6,
+        };
+
+        // Apply massive decay
+        let updated_state = pet.update(50.0);
+
+        // All stats should be clamped to 0
+        assert_eq!(pet.happiness, 0);
+        assert_eq!(pet.health, 0);
+        assert_eq!(pet.hunger, 0);
+        assert_eq!(pet.energy, 0);
+        assert_eq!(pet.cleanliness, 0);
+
+        // Should be Dead (health = 0)
+        assert_eq!(updated_state, PetState::Dead);
+    }
+
+    #[test]
+    fn test_update_state_priority_handling() {
+        // Test that update properly handles state priority (Dead > Sick > Sad > Happy)
+        let mut pet = Pet {
+            happiness: 25,  // Would be sad
+            health: 15,     // Would be sick
+            hunger: 5,      // Critical
+            energy: 5,      // Critical (2 critical stats would be sick)
+            cleanliness: 30,
+        };
+
+        let updated_state = pet.update(0.5); // Small decay
+
+        // After small decay, health should still be sick level, so should be Sick
+        // (Sick has priority over Sad)
+        assert_eq!(updated_state, PetState::Sick);
+
+        // Now apply enough decay to kill the pet
+        let death_state = pet.update(20.0); // Massive decay
+
+        assert_eq!(pet.health, 0); // Health should hit 0
+        assert_eq!(death_state, PetState::Dead); // Dead has highest priority
+    }
+
+    #[test]
+    fn test_update_preserves_stat_relationships() {
+        let mut pet = Pet::new();
+
+        // Apply moderate decay
+        let _ = pet.update(4.0);
+
+        // Verify relationships still hold (hunger decays fastest, health slowest)
+        // Original: all 50
+        // After 4 hours:
+        // happiness: 50 - 8 = 42
+        // health: 50 - 4 = 46 (slowest decay)
+        // hunger: 50 - 12 = 38 (fastest decay)
+        // energy: 50 - 6 = 44
+        // cleanliness: 50 - 10 = 40
+
+        assert!(pet.hunger < pet.cleanliness); // Hunger decays faster than cleanliness
+        assert!(pet.cleanliness < pet.happiness); // Cleanliness decays faster than happiness
+        assert!(pet.happiness < pet.energy); // Happiness decays faster than energy
+        assert!(pet.energy < pet.health); // Energy decays faster than health
+    }
+
+    // Tests for pet death mechanics (Task 8)
+
+    #[test]
+    fn test_pet_dies_when_health_reaches_zero() {
+        let mut pet = Pet {
+            happiness: 50,
+            health: 5,  // Very low health
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+
+        // Apply enough decay to kill the pet
+        let final_state = pet.update(10.0); // 10 hours should drop health to 0
+
+        // Verify pet is dead
+        assert_eq!(pet.health, 0);
+        assert_eq!(final_state, PetState::Dead);
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+    }
+
+    #[test]
+    fn test_pet_dead_state_overrides_other_conditions() {
+        let mut pet = Pet {
+            happiness: 100, // Perfect happiness
+            health: 0,      // Dead
+            hunger: 100,    // Perfect hunger
+            energy: 100,    // Perfect energy
+            cleanliness: 100, // Perfect cleanliness
+        };
+
+        // Even with perfect other stats, dead should take priority
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+
+        // Update should also return Dead
+        let state = pet.update(0.0);
+        assert_eq!(state, PetState::Dead);
+    }
+
+    #[test]
+    fn test_pet_dies_from_extreme_decay() {
+        let mut pet = Pet::new(); // All stats start at 50
+
+        // Apply massive decay that will kill the pet
+        let final_state = pet.update(100.0); // 100 hours of decay
+
+        // Health should reach 0 and pet should be dead
+        assert_eq!(pet.health, 0);
+        assert_eq!(final_state, PetState::Dead);
+    }
+
+    #[test]
+    fn test_pet_at_death_threshold() {
+        let mut pet = Pet {
+            happiness: 50,
+            health: 1,  // Just above death
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+
+        // Pet should not be dead yet
+        assert_ne!(pet.calculate_state(), PetState::Dead);
+
+        // Apply minimal decay to reach exactly 0 health
+        let final_state = pet.update(1.0); // 1 hour: health 1 - 1 = 0
+
+        // Now pet should be dead
+        assert_eq!(pet.health, 0);
+        assert_eq!(final_state, PetState::Dead);
+    }
+
+    #[test]
+    fn test_dead_pet_state_is_permanent() {
+        let mut pet = Pet {
+            happiness: 0,
+            health: 0,  // Already dead
+            hunger: 0,
+            energy: 0,
+            cleanliness: 0,
+        };
+
+        // Verify pet is dead
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+
+        // Apply updates multiple times
+        let state1 = pet.update(1.0);
+        let state2 = pet.update(5.0);
+        let state3 = pet.update(0.5);
+
+        // Pet should remain dead regardless of updates
+        assert_eq!(state1, PetState::Dead);
+        assert_eq!(state2, PetState::Dead);
+        assert_eq!(state3, PetState::Dead);
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+
+        // Health should remain at 0
+        assert_eq!(pet.health, 0);
+    }
+
+    #[test]
+    fn test_dying_process_state_transitions() {
+        let mut pet = Pet {
+            happiness: 30,
+            health: 25,  // Healthy enough initially
+            hunger: 30,
+            energy: 30,
+            cleanliness: 30,
+        };
+
+        // Initial state should be Sad (happiness ≤30)
+        let initial_state = pet.update(0.0);
+        assert_eq!(initial_state, PetState::Sad);
+
+        // Apply moderate decay - should become Sick
+        let sick_state = pet.update(5.0); // health: 25 - 5 = 20 (sick threshold)
+        assert_eq!(sick_state, PetState::Sick);
+        assert_eq!(pet.health, 20);
+
+        // Apply more decay - should become Dead
+        let dead_state = pet.update(25.0); // health: 20 - 25 = 0 (clamped)
+        assert_eq!(dead_state, PetState::Dead);
+        assert_eq!(pet.health, 0);
+    }
+
+    #[test]
+    fn test_multiple_death_scenarios() {
+        // Test different ways a pet can die
+
+        // Scenario 1: Death from neglect (long time)
+        let mut pet1 = Pet::new();
+        let death_state1 = pet1.update(60.0); // 60 hours
+        assert_eq!(pet1.health, 0);
+        assert_eq!(death_state1, PetState::Dead);
+
+        // Scenario 2: Death from already low health
+        let mut pet2 = Pet {
+            happiness: 80,
+            health: 3,
+            hunger: 80,
+            energy: 80,
+            cleanliness: 80,
+        };
+        let death_state2 = pet2.update(5.0); // 5 hours: 3 - 5 = 0 (clamped)
+        assert_eq!(pet2.health, 0);
+        assert_eq!(death_state2, PetState::Dead);
+
+        // Scenario 3: Instant death (health already 0)
+        let mut pet3 = Pet {
+            happiness: 100,
+            health: 0,
+            hunger: 100,
+            energy: 100,
+            cleanliness: 100,
+        };
+        let death_state3 = pet3.update(0.0);
+        assert_eq!(death_state3, PetState::Dead);
+    }
+
+    #[test]
+    fn test_dead_pet_blocks_further_updates() {
+        // Create a dead pet
+        let mut pet = Pet {
+            happiness: 50,
+            health: 0,  // Already dead
+            hunger: 70,
+            energy: 60,
+            cleanliness: 80,
+        };
+
+        // Verify pet is dead
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+
+        // Store initial stat values (excluding health which is already 0)
+        let initial_happiness = pet.happiness;
+        let initial_hunger = pet.hunger;
+        let initial_energy = pet.energy;
+        let initial_cleanliness = pet.cleanliness;
+
+        // Apply updates - these should be blocked since pet is dead
+        let state1 = pet.update(5.0);
+        let state2 = pet.update(10.0);
+
+        // Verify stats haven't changed (updates were blocked)
+        assert_eq!(pet.health, 0);
+        assert_eq!(pet.happiness, initial_happiness);
+        assert_eq!(pet.hunger, initial_hunger);
+        assert_eq!(pet.energy, initial_energy);
+        assert_eq!(pet.cleanliness, initial_cleanliness);
+
+        // State should remain Dead
+        assert_eq!(state1, PetState::Dead);
+        assert_eq!(state2, PetState::Dead);
+    }
+
+    #[test]
+    fn test_pet_becomes_dead_then_blocks_updates() {
+        let mut pet = Pet {
+            happiness: 40,
+            health: 2,  // Very low health, will die soon
+            hunger: 30,
+            energy: 35,
+            cleanliness: 25,
+        };
+
+        // Apply update that kills the pet
+        let death_state = pet.update(5.0); // health: 2 - 5 = 0 (clamped)
+        assert_eq!(pet.health, 0);
+        assert_eq!(death_state, PetState::Dead);
+
+        // Store stat values after death (excluding health which is 0)
+        let death_happiness = pet.happiness;
+        let death_hunger = pet.hunger;
+        let death_energy = pet.energy;
+        let death_cleanliness = pet.cleanliness;
+
+        // Apply more updates - should be blocked now that pet is dead
+        let blocked_state1 = pet.update(3.0);
+        let blocked_state2 = pet.update(7.0);
+
+        // Stats should remain unchanged after death
+        assert_eq!(pet.health, 0);
+        assert_eq!(pet.happiness, death_happiness);
+        assert_eq!(pet.hunger, death_hunger);
+        assert_eq!(pet.energy, death_energy);
+        assert_eq!(pet.cleanliness, death_cleanliness);
+
+        // State should remain Dead
+        assert_eq!(blocked_state1, PetState::Dead);
+        assert_eq!(blocked_state2, PetState::Dead);
+    }
+
+    // Additional comprehensive edge case tests
+
+    #[test]
+    fn test_stat_adjustment_zero_delta() {
+        let mut pet = Pet::new(); // all stats start at 50
+
+        // Test zero adjustments for all stats
+        pet.adjust_happiness(0);
+        pet.adjust_health(0);
+        pet.adjust_hunger(0);
+        pet.adjust_energy(0);
+        pet.adjust_cleanliness(0);
+
+        // All stats should remain unchanged
+        assert_eq!(pet.happiness, 50);
+        assert_eq!(pet.health, 50);
+        assert_eq!(pet.hunger, 50);
+        assert_eq!(pet.energy, 50);
+        assert_eq!(pet.cleanliness, 50);
+    }
+
+    #[test]
+    fn test_clamp_stat_extreme_values() {
+        // Test with very large positive and negative values
+        assert_eq!(Pet::clamp_stat(i16::MAX), 100);
+        assert_eq!(Pet::clamp_stat(i16::MIN), 0);
+        assert_eq!(Pet::clamp_stat(32767), 100);
+        assert_eq!(Pet::clamp_stat(-32768), 0);
+    }
+
+    #[test]
+    fn test_stat_setters_extreme_values() {
+        let mut pet = Pet::new();
+
+        // Test extreme values for all stat setters
+        pet.set_happiness(i16::MAX);
+        assert_eq!(pet.happiness, 100);
+
+        pet.set_health(i16::MIN);
+        assert_eq!(pet.health, 0);
+
+        pet.set_hunger(5000);
+        assert_eq!(pet.hunger, 100);
+
+        pet.set_energy(-5000);
+        assert_eq!(pet.energy, 0);
+
+        pet.set_cleanliness(30000);
+        assert_eq!(pet.cleanliness, 100);
+    }
+
+    #[test]
+    fn test_calculate_state_exact_critical_boundaries() {
+        // Test pets with exactly 1 critical stat (should not be sick - needs ≥2)
+        let pet_one_critical = Pet {
+            happiness: 10,  // Exactly at critical boundary
+            health: 50,
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+        // With happiness ≤30, should be Sad, not Sick (only 1 critical stat)
+        assert_eq!(pet_one_critical.calculate_state(), PetState::Sad);
+
+        // Test pets with exactly 2 critical stats (should be sick)
+        let pet_two_critical = Pet {
+            happiness: 10,  // Critical
+            health: 50,
+            hunger: 10,     // Critical
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_eq!(pet_two_critical.calculate_state(), PetState::Sick);
+
+        // Test exactly 2 low stats (should not be sad - needs ≥3)
+        let pet_two_low = Pet {
+            happiness: 50,
+            health: 40,     // Low
+            hunger: 40,     // Low
+            energy: 50,
+            cleanliness: 50,
+        };
+        assert_eq!(pet_two_low.calculate_state(), PetState::Happy);
+
+        // Test exactly 3 low stats (should be sad)
+        let pet_three_low = Pet {
+            happiness: 50,
+            health: 40,     // Low
+            hunger: 40,     // Low
+            energy: 40,     // Low
+            cleanliness: 50,
+        };
+        assert_eq!(pet_three_low.calculate_state(), PetState::Sad);
+    }
+
+    #[test]
+    fn test_decay_stats_precision_edge_cases() {
+        let mut pet = Pet::new(); // all stats start at 50
+
+        // Test decay with very precise fractional hours that test floor behavior
+        pet.decay_stats(0.33); // 0.33 hours
+
+        // Expected floor calculations:
+        // happiness: floor(2.0 * 0.33) = floor(0.66) = 0
+        // health: floor(1.0 * 0.33) = floor(0.33) = 0
+        // hunger: floor(3.0 * 0.33) = floor(0.99) = 0
+        // energy: floor(1.5 * 0.33) = floor(0.495) = 0
+        // cleanliness: floor(2.5 * 0.33) = floor(0.825) = 0
+
+        // All stats should remain at 50 (no decay due to floor)
+        assert_eq!(pet.happiness, 50);
+        assert_eq!(pet.health, 50);
+        assert_eq!(pet.hunger, 50);
+        assert_eq!(pet.energy, 50);
+        assert_eq!(pet.cleanliness, 50);
+    }
+
+    #[test]
+    fn test_decay_stats_precision_crossing_threshold() {
+        let mut pet = Pet::new(); // all stats start at 50
+
+        // Test decay with precise fractional hours that just cross floor threshold
+        pet.decay_stats(0.34); // 0.34 hours
+
+        // Expected floor calculations:
+        // happiness: floor(2.0 * 0.34) = floor(0.68) = 0
+        // health: floor(1.0 * 0.34) = floor(0.34) = 0
+        // hunger: floor(3.0 * 0.34) = floor(1.02) = 1
+        // energy: floor(1.5 * 0.34) = floor(0.51) = 0
+        // cleanliness: floor(2.5 * 0.34) = floor(0.85) = 0
+
+        assert_eq!(pet.happiness, 50); // 50 - 0 = 50
+        assert_eq!(pet.health, 50);    // 50 - 0 = 50
+        assert_eq!(pet.hunger, 49);    // 50 - 1 = 49 (only hunger decayed)
+        assert_eq!(pet.energy, 50);    // 50 - 0 = 50
+        assert_eq!(pet.cleanliness, 50); // 50 - 0 = 50
+    }
+
+    #[test]
+    fn test_update_with_already_dead_pet_different_scenarios() {
+        // Test various ways a pet can be dead and ensure update always returns Dead
+
+        // Scenario 1: Pet manually set to dead state
+        let mut pet1 = Pet {
+            happiness: 75,
+            health: 0,  // Dead
+            hunger: 80,
+            energy: 90,
+            cleanliness: 85,
+        };
+
+        // Test multiple update calls with different time values
+        assert_eq!(pet1.update(0.0), PetState::Dead);
+        assert_eq!(pet1.update(1.0), PetState::Dead);
+        assert_eq!(pet1.update(-1.0), PetState::Dead);
+        assert_eq!(pet1.update(100.0), PetState::Dead);
+
+        // Scenario 2: Pet that died from previous update
+        let mut pet2 = Pet {
+            happiness: 10,
+            health: 1,
+            hunger: 5,
+            energy: 5,
+            cleanliness: 10,
+        };
+
+        // Kill the pet
+        let death_state = pet2.update(2.0); // Should kill the pet
+        assert_eq!(death_state, PetState::Dead);
+        assert_eq!(pet2.health, 0);
+
+        // Further updates should all return Dead
+        for hours in [0.1, 1.0, 5.0, 10.0] {
+            assert_eq!(pet2.update(hours), PetState::Dead);
+        }
+    }
+
+    #[test]
+    fn test_state_transition_comprehensive_coverage() {
+        // Test all possible state transitions in sequence
+
+        // Start with a pet that will go through multiple state changes
+        let mut pet = Pet {
+            happiness: 35,  // Will become sad after some decay
+            health: 25,     // Will become sick after more decay
+            hunger: 40,
+            energy: 45,
+            cleanliness: 30,
+        };
+
+        // Check initial state - let's see what it actually is
+        let initial_state = pet.calculate_state();
+
+        // Count low stats (≤40): health=25, hunger=40, energy=45, cleanliness=30
+        // Low stats: health(25), hunger(40), cleanliness(30) = 3 stats ≤40
+        // This should already be Sad due to 3+ low stats
+        assert_eq!(initial_state, PetState::Sad);
+
+        // Apply small decay - should remain Sad or potentially become Sick
+        let state1 = pet.update(3.0); // happiness: 35 - 6 = 29 (≤30 = Sad)
+        // This should still be Sad (happiness now ≤30 and still has multiple low stats)
+        assert_eq!(state1, PetState::Sad);
+        assert!(pet.happiness <= 30);
+
+        // Apply more decay - should transition to Sick
+        let state2 = pet.update(5.0); // health: 25 - 5 = 20 (≤20 = Sick)
+        assert_eq!(state2, PetState::Sick);
+        assert!(pet.health <= 20);
+
+        // Apply massive decay - should transition to Dead
+        let state3 = pet.update(30.0); // Should kill the pet
+        assert_eq!(state3, PetState::Dead);
+        assert_eq!(pet.health, 0);
+
+        // Final state should remain Dead
+        let state4 = pet.update(1.0);
+        assert_eq!(state4, PetState::Dead);
+    }
+
+    #[test]
+    fn test_decay_rates_accuracy() {
+        // Verify exact decay rates match specification
+        let mut pet = Pet {
+            happiness: 100,
+            health: 100,
+            hunger: 100,
+            energy: 100,
+            cleanliness: 100,
+        };
+
+        // Apply exactly 1 hour of decay
+        pet.decay_stats(1.0);
+
+        // Verify decay rates per hour (from documentation):
+        // happiness: -2 per hour
+        // health: -1 per hour
+        // hunger: -3 per hour
+        // energy: -1.5 per hour (floors to -1)
+        // cleanliness: -2.5 per hour (floors to -2)
+        assert_eq!(pet.happiness, 98);  // 100 - 2
+        assert_eq!(pet.health, 99);     // 100 - 1
+        assert_eq!(pet.hunger, 97);     // 100 - 3
+        assert_eq!(pet.energy, 99);     // 100 - floor(1.5) = 100 - 1
+        assert_eq!(pet.cleanliness, 98); // 100 - floor(2.5) = 100 - 2
+    }
+
+    #[test]
+    fn test_boundary_stat_combinations() {
+        // Test specific stat combinations that are at boundaries between states
+
+        // Pet with stats that put it exactly at Sick/Sad boundary
+        let pet_sick_sad_boundary = Pet {
+            happiness: 30,  // Exactly at sad threshold
+            health: 20,     // Exactly at sick threshold
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        };
+        // Sick should take priority over Sad
+        assert_eq!(pet_sick_sad_boundary.calculate_state(), PetState::Sick);
+
+        // Pet with exactly the minimum stats to avoid being Sad
+        let pet_barely_happy = Pet {
+            happiness: 31,  // Just above sad threshold
+            health: 50,
+            hunger: 41,     // Just above low threshold
+            energy: 41,     // Just above low threshold (only 2 low stats)
+            cleanliness: 50,
+        };
+        assert_eq!(pet_barely_happy.calculate_state(), PetState::Happy);
+
+        // Pet that should be Sad due to multiple low stats (not happiness)
+        let pet_sad_multi_low = Pet {
+            happiness: 50,  // Above sad threshold
+            health: 40,     // Low
+            hunger: 40,     // Low
+            energy: 40,     // Low
+            cleanliness: 40, // Low (4 low stats ≥3)
+        };
+        assert_eq!(pet_sad_multi_low.calculate_state(), PetState::Sad);
+    }
+
+    #[test]
+    fn test_update_consistency_with_manual_calculations() {
+        // Verify update() produces same results as manual decay_stats + calculate_state
+
+        let mut pet1 = Pet::new();
+        let mut pet2 = Pet::new();
+
+        let hours = 2.5;
+
+        // Method 1: Use update()
+        let state_from_update = pet1.update(hours);
+
+        // Method 2: Manual decay + calculate state
+        pet2.decay_stats(hours);
+        let state_from_manual = pet2.calculate_state();
+
+        // Results should be identical
+        assert_eq!(pet1.happiness, pet2.happiness);
+        assert_eq!(pet1.health, pet2.health);
+        assert_eq!(pet1.hunger, pet2.hunger);
+        assert_eq!(pet1.energy, pet2.energy);
+        assert_eq!(pet1.cleanliness, pet2.cleanliness);
+        assert_eq!(state_from_update, state_from_manual);
     }
 }
