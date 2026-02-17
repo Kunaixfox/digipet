@@ -103,7 +103,9 @@ impl DisplayManager {
             needs_refresh: true,
             current_message: None,
             message_expires_at: None,
-            timed_refresh_interval: Duration::from_secs(1), // Default 1 second timed refresh
+            // When using custom refresh interval, disable automatic timed refresh
+            // by setting it to a very long duration - this allows for more efficient behavior
+            timed_refresh_interval: Duration::from_secs(3600), // 1 hour (effectively disabled)
             last_timed_refresh: now,
         }
     }
