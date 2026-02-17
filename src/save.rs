@@ -124,24 +124,67 @@ impl SaveData {
         }
     }
 
-    /// Validates the SaveData structure for integrity
+    /// Validates the SaveData structure for integrity, version compatibility, and corruption detection
     #[allow(dead_code)]
     pub fn validate(&self) -> Result<(), SaveError> {
+        // Validate version compatibility
+        self.validate_version_compatibility()?;
+
+        // Validate data integrity
+        self.validate_data_integrity()?;
+
+        // Validate for corruption indicators
+        self.validate_corruption_indicators()?;
+
+        Ok(())
+    }
+
+    /// Validates version compatibility with current application version
+    #[allow(dead_code)]
+    pub fn validate_version_compatibility(&self) -> Result<(), SaveError> {
+        const CURRENT_VERSION: &str = "1.0.0";
+        const SUPPORTED_MAJOR_VERSION: u32 = 1;
+
         // Check version format
         if self.version.is_empty() {
-            return Err(SaveError::InvalidData("Version field is empty".to_string()));
+            return Err(SaveError::Version("Version field is empty".to_string()));
         }
 
-        // Check if timestamps make sense
-        if self.last_updated < self.created_at {
-            return Err(SaveError::Corruption("last_updated is before created_at".to_string()));
+        // Parse version string (expected format: "major.minor.patch")
+        let version_parts: Vec<&str> = self.version.split('.').collect();
+        if version_parts.len() != 3 {
+            return Err(SaveError::Version(
+                format!("Invalid version format '{}', expected 'major.minor.patch'", self.version)
+            ));
         }
 
-        // Check for reasonable lifetime hours
-        if self.total_lifetime_hours < 0.0 {
-            return Err(SaveError::InvalidData("total_lifetime_hours cannot be negative".to_string()));
+        // Parse major version number
+        let major_version = version_parts[0].parse::<u32>()
+            .map_err(|_| SaveError::Version(
+                format!("Invalid major version number in '{}'", self.version)
+            ))?;
+
+        // Check major version compatibility
+        if major_version > SUPPORTED_MAJOR_VERSION {
+            return Err(SaveError::Version(
+                format!("Save file version '{}' is newer than supported version '{}'. Please update the application.",
+                        self.version, CURRENT_VERSION)
+            ));
         }
 
+        // For now, we only support major version 1
+        if major_version < 1 {
+            return Err(SaveError::Version(
+                format!("Save file version '{}' is too old and no longer supported", self.version)
+            ));
+        }
+
+        Ok(())
+    }
+
+    /// Validates data integrity and field consistency
+    #[allow(dead_code)]
+    pub fn validate_data_integrity(&self) -> Result<(), SaveError> {
         // Check pet data validity (stats should be 0-100, u8 type ensures >= 0)
         if self.pet.happiness > 100 ||
            self.pet.health > 100 ||
@@ -149,6 +192,89 @@ impl SaveData {
            self.pet.energy > 100 ||
            self.pet.cleanliness > 100 {
             return Err(SaveError::InvalidData("Pet stats are outside valid range (0-100)".to_string()));
+        }
+
+        // Check for reasonable lifetime hours
+        if self.total_lifetime_hours < 0.0 {
+            return Err(SaveError::InvalidData("total_lifetime_hours cannot be negative".to_string()));
+        }
+
+        // Check for unreasonably large lifetime (sanity check)
+        const MAX_REASONABLE_LIFETIME_HOURS: f64 = 365.0 * 24.0 * 10.0; // 10 years in hours
+        if self.total_lifetime_hours > MAX_REASONABLE_LIFETIME_HOURS {
+            return Err(SaveError::InvalidData(
+                format!("total_lifetime_hours ({:.2}) exceeds reasonable maximum", self.total_lifetime_hours)
+            ));
+        }
+
+        // Validate timestamp logic
+        if self.last_updated < self.created_at {
+            return Err(SaveError::Corruption("last_updated timestamp is before created_at timestamp".to_string()));
+        }
+
+        // Check that timestamps are not in the future (with small tolerance for clock skew)
+        let now = Utc::now();
+        let tolerance = chrono::Duration::hours(1);
+
+        if self.created_at > now + tolerance {
+            return Err(SaveError::Corruption("created_at timestamp is unreasonably far in the future".to_string()));
+        }
+
+        if self.last_updated > now + tolerance {
+            return Err(SaveError::Corruption("last_updated timestamp is unreasonably far in the future".to_string()));
+        }
+
+        Ok(())
+    }
+
+    /// Validates for corruption indicators in the save data
+    #[allow(dead_code)]
+    pub fn validate_corruption_indicators(&self) -> Result<(), SaveError> {
+        // Check for impossible combinations of pet state and stats
+        match self.pet_state {
+            PetState::Dead => {
+                // If pet is dead, health should be 0
+                if self.pet.health != 0 {
+                    return Err(SaveError::Corruption(
+                        "Pet is marked as Dead but health is not 0".to_string()
+                    ));
+                }
+            }
+            PetState::Sick => {
+                // If pet is sick, health should be reasonably low
+                if self.pet.health > 75 {
+                    return Err(SaveError::Corruption(
+                        "Pet is marked as Sick but health is too high".to_string()
+                    ));
+                }
+            }
+            _ => {} // Other states don't have strict stat requirements
+        }
+
+        // Check for statistical anomalies that might indicate corruption
+        let stat_sum = self.pet.happiness as u32 +
+                      self.pet.health as u32 +
+                      self.pet.hunger as u32 +
+                      self.pet.energy as u32 +
+                      self.pet.cleanliness as u32;
+
+        // All stats at exactly the same value might indicate corruption (except for new pets)
+        if self.pet.happiness == self.pet.health &&
+           self.pet.health == self.pet.hunger &&
+           self.pet.hunger == self.pet.energy &&
+           self.pet.energy == self.pet.cleanliness &&
+           self.total_lifetime_hours > 1.0 && // Not a new pet
+           !(self.pet.happiness == 0 || self.pet.happiness == 50 || self.pet.happiness == 100) {
+            return Err(SaveError::Corruption(
+                "All pet stats have identical non-standard values, possible corruption".to_string()
+            ));
+        }
+
+        // Check for impossible stat combinations
+        if stat_sum == 0 && self.pet_state != PetState::Dead {
+            return Err(SaveError::Corruption(
+                "All stats are zero but pet is not marked as dead".to_string()
+            ));
         }
 
         Ok(())
@@ -168,9 +294,8 @@ impl SaveData {
     /// Creates SaveData from JSON string with error handling and validation
     #[allow(dead_code)]
     pub fn from_json(json: &str) -> Result<SaveData, SaveError> {
-        if json.trim().is_empty() {
-            return Err(SaveError::Corruption("JSON string is empty".to_string()));
-        }
+        // Pre-validation of raw JSON string
+        Self::validate_save_file_format(json)?;
 
         // Deserialize
         let save_data: SaveData = serde_json::from_str(json)
@@ -180,6 +305,61 @@ impl SaveData {
         save_data.validate()?;
 
         Ok(save_data)
+    }
+
+    /// Validates the save file format before attempting to parse
+    #[allow(dead_code)]
+    pub fn validate_save_file_format(json: &str) -> Result<(), SaveError> {
+        // Check for empty or whitespace-only content
+        if json.trim().is_empty() {
+            return Err(SaveError::Corruption("Save file is empty or contains only whitespace".to_string()));
+        }
+
+        // Check minimum file size (a valid save should be at least a few hundred bytes)
+        if json.len() < 100 {
+            return Err(SaveError::Corruption("Save file is suspiciously small".to_string()));
+        }
+
+        // Check maximum file size (prevent extremely large files)
+        const MAX_SAVE_FILE_SIZE: usize = 1024 * 1024; // 1MB
+        if json.len() > MAX_SAVE_FILE_SIZE {
+            return Err(SaveError::Corruption("Save file is suspiciously large".to_string()));
+        }
+
+        // Basic JSON structure validation
+        if !json.trim_start().starts_with('{') || !json.trim_end().ends_with('}') {
+            return Err(SaveError::Corruption("Save file does not appear to be valid JSON object".to_string()));
+        }
+
+        // Check for required fields presence in JSON string
+        let required_fields = ["version", "pet", "pet_state", "last_updated", "created_at", "total_lifetime_hours"];
+        for field in &required_fields {
+            if !json.contains(&format!("\"{}\"", field)) {
+                return Err(SaveError::Corruption(
+                    format!("Save file missing required field: {}", field)
+                ));
+            }
+        }
+
+        // Check for suspicious patterns that might indicate corruption
+        let suspicious_patterns = [
+            "null", "undefined", "NaN", "Infinity", "-Infinity",
+            "\\x00", "\\u0000", // null bytes
+        ];
+
+        for pattern in &suspicious_patterns {
+            if json.contains(pattern) {
+                return Err(SaveError::Corruption(
+                    format!("Save file contains suspicious pattern: {}", pattern)
+                ));
+            }
+        }
+
+        // Test parse as JSON to catch basic syntax errors
+        let _: serde_json::Value = serde_json::from_str(json)
+            .map_err(|e| SaveError::Corruption(format!("Save file is not valid JSON: {}", e)))?;
+
+        Ok(())
     }
 
     /// Simulates loading from file with error handling (for testing purposes)
@@ -760,10 +940,10 @@ mod tests {
         let result = save_data.validate();
         assert!(result.is_err());
         match result.unwrap_err() {
-            SaveError::InvalidData(msg) => {
+            SaveError::Version(msg) => {
                 assert!(msg.contains("Version field is empty"));
             }
-            _ => panic!("Expected InvalidDataError for empty version"),
+            _ => panic!("Expected Version error for empty version"),
         }
     }
 
@@ -779,7 +959,7 @@ mod tests {
         assert!(result.is_err());
         match result.unwrap_err() {
             SaveError::Corruption(msg) => {
-                assert!(msg.contains("last_updated is before created_at"));
+                assert!(msg.contains("last_updated timestamp is before created_at timestamp"));
             }
             _ => panic!("Expected CorruptionError for invalid timestamps"),
         }
@@ -853,10 +1033,10 @@ mod tests {
         let result = save_data.to_json();
         assert!(result.is_err());
         match result.unwrap_err() {
-            SaveError::InvalidData(msg) => {
+            SaveError::Version(msg) => {
                 assert!(msg.contains("Version field is empty"));
             }
-            _ => panic!("Expected InvalidDataError from to_json validation"),
+            _ => panic!("Expected Version error from to_json validation"),
         }
     }
 
@@ -880,7 +1060,7 @@ mod tests {
         assert!(result.is_err());
         match result.unwrap_err() {
             SaveError::Corruption(msg) => {
-                assert!(msg.contains("JSON string is empty"));
+                assert!(msg.contains("empty or contains only whitespace"));
             }
             _ => panic!("Expected CorruptionError for empty JSON"),
         }
@@ -892,10 +1072,10 @@ mod tests {
         let result = SaveData::from_json(invalid_json);
         assert!(result.is_err());
         match result.unwrap_err() {
-            SaveError::Serialization(msg) => {
-                assert!(msg.contains("Failed to deserialize SaveData"));
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("missing required field"));
             }
-            _ => panic!("Expected SerializationError for invalid JSON format"),
+            _ => panic!("Expected Corruption error for missing fields"),
         }
     }
 
@@ -1585,7 +1765,12 @@ mod tests {
         let states = vec![PetState::Happy, PetState::Sad, PetState::Sick, PetState::Dead];
 
         for (i, state) in states.iter().enumerate() {
-            let save_data = SaveData::new(pet.clone(), *state);
+            let mut test_pet = pet.clone();
+            // For Dead state, set health to 0 to match expected corruption detection
+            if *state == PetState::Dead {
+                test_pet.health = 0;
+            }
+            let save_data = SaveData::new(test_pet, *state);
             let test_file = temp_dir.join(format!("digipet_test_state_{}.json", i));
 
             // Save should succeed for all states
@@ -1599,5 +1784,1183 @@ mod tests {
             // Clean up
             let _ = fs::remove_file(&test_file);
         }
+    }
+
+    // Task 14: Create load functionality with time calculation - Comprehensive tests
+
+    #[test]
+    fn test_load_pet_reads_save_file_correctly() {
+        // Create a pet with specific stats and save it
+        let mut pet = Pet::new();
+        pet.set_happiness(78);
+        pet.set_health(64);
+        pet.set_hunger(43);
+        pet.set_energy(91);
+        pet.set_cleanliness(27);
+
+        let mut original_save_data = SaveData::new(pet.clone(), PetState::Sick);
+        original_save_data.add_lifetime_hours(87.25);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load_functionality.json");
+
+        // Save the data
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load using load_pet function
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should successfully read save file");
+
+        // Verify all data was loaded correctly
+        assert_eq!(loaded_save_data.version, original_save_data.version, "Version should be preserved");
+        assert_eq!(loaded_save_data.pet.happiness, original_save_data.pet.happiness, "Pet happiness should be preserved");
+        assert_eq!(loaded_save_data.pet.health, original_save_data.pet.health, "Pet health should be preserved");
+        assert_eq!(loaded_save_data.pet.hunger, original_save_data.pet.hunger, "Pet hunger should be preserved");
+        assert_eq!(loaded_save_data.pet.energy, original_save_data.pet.energy, "Pet energy should be preserved");
+        assert_eq!(loaded_save_data.pet.cleanliness, original_save_data.pet.cleanliness, "Pet cleanliness should be preserved");
+        assert_eq!(loaded_save_data.pet_state, original_save_data.pet_state, "Pet state should be preserved");
+        assert_eq!(loaded_save_data.total_lifetime_hours, original_save_data.total_lifetime_hours, "Total lifetime hours should be preserved");
+        assert_eq!(loaded_save_data.created_at, original_save_data.created_at, "Creation timestamp should be preserved");
+        assert_eq!(loaded_save_data.last_updated, original_save_data.last_updated, "Last updated timestamp should be preserved");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_handles_different_file_formats() {
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_different_formats.json");
+
+        // Test with manually crafted JSON to ensure load_pet can handle various save file formats
+        let manual_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 95,
+                "health": 82,
+                "hunger": 15,
+                "energy": 73,
+                "cleanliness": 88
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 42.5
+        }"#;
+
+        fs::write(&test_file, manual_json).expect("Should write test JSON");
+
+        // Load using load_pet function
+        let loaded_data = SaveData::load_pet(&test_file).expect("load_pet should handle manually crafted JSON");
+
+        // Verify the data was parsed correctly
+        assert_eq!(loaded_data.version, "1.0.0");
+        assert_eq!(loaded_data.pet.happiness, 95);
+        assert_eq!(loaded_data.pet.health, 82);
+        assert_eq!(loaded_data.pet.hunger, 15);
+        assert_eq!(loaded_data.pet.energy, 73);
+        assert_eq!(loaded_data.pet.cleanliness, 88);
+        assert_eq!(loaded_data.pet_state, PetState::Happy);
+        assert_eq!(loaded_data.total_lifetime_hours, 42.5);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_offline_time_calculation_hours_since_last_update() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Manually set last_updated to 2 hours ago
+        let two_hours_ago = Utc::now() - chrono::Duration::hours(2);
+        save_data.last_updated = two_hours_ago;
+
+        // Calculate hours since last update
+        let elapsed_hours = save_data.hours_since_last_update();
+
+        // Should be approximately 2 hours (allow small margin for test execution time)
+        assert!(elapsed_hours >= 1.98 && elapsed_hours <= 2.02,
+                "Elapsed time should be approximately 2 hours, got: {}", elapsed_hours);
+    }
+
+    #[test]
+    fn test_offline_time_calculation_with_minutes() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Manually set last_updated to 30 minutes ago
+        let thirty_minutes_ago = Utc::now() - chrono::Duration::minutes(30);
+        save_data.last_updated = thirty_minutes_ago;
+
+        // Calculate hours since last update
+        let elapsed_hours = save_data.hours_since_last_update();
+
+        // Should be approximately 0.5 hours (allow small margin for test execution time)
+        assert!(elapsed_hours >= 0.48 && elapsed_hours <= 0.52,
+                "Elapsed time should be approximately 0.5 hours, got: {}", elapsed_hours);
+    }
+
+    #[test]
+    fn test_offline_time_calculation_with_seconds() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Manually set last_updated to 10 seconds ago
+        let ten_seconds_ago = Utc::now() - chrono::Duration::seconds(10);
+        save_data.last_updated = ten_seconds_ago;
+
+        // Calculate hours since last update
+        let elapsed_hours = save_data.hours_since_last_update();
+
+        // Should be approximately 10/3600 = 0.00278 hours
+        let expected_hours = 10.0 / 3600.0;
+        assert!(elapsed_hours >= expected_hours - 0.001 && elapsed_hours <= expected_hours + 0.001,
+                "Elapsed time should be approximately {} hours, got: {}", expected_hours, elapsed_hours);
+    }
+
+    #[test]
+    fn test_load_and_calculate_offline_time_integration() {
+        let pet = Pet::new();
+        let mut original_save_data = SaveData::new(pet, PetState::Happy);
+
+        // Set both created_at and last_updated to 3 hours ago to simulate offline time
+        let three_hours_ago = Utc::now() - chrono::Duration::hours(3);
+        original_save_data.created_at = three_hours_ago;
+        original_save_data.last_updated = three_hours_ago;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_load_offline_time.json");
+
+        // Save the data with the backdated timestamp
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data using load_pet function
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Calculate the offline time elapsed
+        let offline_hours = loaded_save_data.hours_since_last_update();
+
+        // Should be approximately 3 hours (allowing for small margin)
+        assert!(offline_hours >= 2.98 && offline_hours <= 3.02,
+                "Offline time should be approximately 3 hours, got: {}", offline_hours);
+
+        // Verify the timestamp was preserved correctly
+        assert_eq!(loaded_save_data.last_updated, original_save_data.last_updated,
+                   "Last updated timestamp should be preserved");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_with_zero_offline_time() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_zero_offline.json");
+
+        // Save immediately and then load
+        save_data.save_pet(&test_file).expect("Save should succeed");
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Calculate offline time - should be very close to zero
+        let offline_hours = loaded_save_data.hours_since_last_update();
+        assert!(offline_hours < 0.01, "Offline time should be very close to zero for immediate load, got: {}", offline_hours);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_with_large_offline_time() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Set both created_at and last_updated to 24 hours ago (1 full day)
+        let one_day_ago = Utc::now() - chrono::Duration::hours(24);
+        save_data.created_at = one_day_ago;
+        save_data.last_updated = one_day_ago;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_large_offline.json");
+
+        // Save and load
+        save_data.save_pet(&test_file).expect("Save should succeed");
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Calculate offline time
+        let offline_hours = loaded_save_data.hours_since_last_update();
+
+        // Should be approximately 24 hours
+        assert!(offline_hours >= 23.98 && offline_hours <= 24.02,
+                "Offline time should be approximately 24 hours, got: {}", offline_hours);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_preserves_timestamps_for_time_calculation() {
+        let pet = Pet::new();
+        let original_save_data = SaveData::new(pet, PetState::Happy);
+
+        // Get original timestamps
+        let original_created_at = original_save_data.created_at;
+        let original_last_updated = original_save_data.last_updated;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_timestamp_preservation.json");
+
+        // Save and load
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Verify timestamps are exactly preserved (critical for accurate time calculation)
+        assert_eq!(loaded_save_data.created_at, original_created_at,
+                   "created_at timestamp must be preserved exactly for accurate time calculations");
+        assert_eq!(loaded_save_data.last_updated, original_last_updated,
+                   "last_updated timestamp must be preserved exactly for accurate time calculations");
+
+        // Verify time calculation uses the preserved timestamp
+        let calculated_hours = loaded_save_data.hours_since_last_update();
+        let expected_hours = Utc::now().signed_duration_since(original_last_updated).num_milliseconds() as f64 / (1000.0 * 60.0 * 60.0);
+
+        // Should match the expected calculation (small margin for execution time)
+        assert!((calculated_hours - expected_hours).abs() < 0.01,
+                "Time calculation should use preserved timestamp, expected ~{}, got {}", expected_hours, calculated_hours);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_load_pet_error_handling_preserves_time_calculation_capability() {
+        // Test that load_pet properly handles errors while maintaining time calculation functionality
+
+        // Test 1: Non-existent file
+        let result = SaveData::load_pet("/path/that/does/not/exist.json");
+        assert!(result.is_err(), "load_pet should return error for non-existent file");
+        match result.unwrap_err() {
+            SaveError::Io(msg) => assert!(msg.contains("Save file not found")),
+            _ => panic!("Expected Io error for non-existent file"),
+        }
+
+        // Test 2: Corrupted file that affects time calculation
+        let temp_dir = std::env::temp_dir();
+        let corrupted_file = temp_dir.join("digipet_test_corrupted_time.json");
+
+        // Create file with corrupted timestamp data
+        let corrupted_json = r#"{
+            "version": "1.0.0",
+            "pet": {"happiness": 50, "health": 50, "hunger": 50, "energy": 50, "cleanliness": 50},
+            "pet_state": "Happy",
+            "last_updated": "invalid-timestamp",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 0.0
+        }"#;
+
+        fs::write(&corrupted_file, corrupted_json).expect("Should write corrupted file");
+
+        let result = SaveData::load_pet(&corrupted_file);
+        assert!(result.is_err(), "load_pet should return error for corrupted timestamp");
+
+        // Clean up
+        let _ = fs::remove_file(&corrupted_file);
+    }
+
+    // Task 15: Add save file validation and corruption detection - Comprehensive tests
+
+    #[test]
+    fn test_save_file_format_validation_valid_json() {
+        // Test that valid JSON save files are properly validated and accepted
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_valid_format.json");
+
+        // Create a valid save file
+        let valid_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 75,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 5.5
+        }"#;
+
+        fs::write(&test_file, valid_json).expect("Should write valid JSON");
+
+        // Load should succeed for properly formatted save file
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_ok(), "Valid save file format should be accepted");
+
+        let loaded_data = result.unwrap();
+        assert_eq!(loaded_data.version, "1.0.0");
+        assert_eq!(loaded_data.pet.happiness, 75);
+        assert_eq!(loaded_data.pet_state, PetState::Happy);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_file_format_validation_invalid_json() {
+        // Test that malformed JSON is properly detected and rejected
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_invalid_format.json");
+
+        // Create malformed JSON (missing quotes, commas, brackets)
+        let invalid_json = r#"{
+            version: "1.0.0",
+            "pet": {
+                happiness: 75,
+                "health": 80
+                "hunger": 30,
+            },
+            "pet_state": "Happy"
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z"
+            "total_lifetime_hours": 5.5
+        "#; // Missing closing brace
+
+        fs::write(&test_file, invalid_json).expect("Should write invalid JSON");
+
+        // Load should fail and return serialization error
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Invalid JSON format should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected Serialization error for invalid JSON format"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_file_format_validation_missing_required_fields() {
+        // Test that JSON missing required fields is properly detected
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_missing_fields.json");
+
+        // Create JSON missing required fields
+        let incomplete_json = r#"{
+            "version": "1.0.0",
+            "pet_state": "Happy",
+            "total_lifetime_hours": 5.5
+        }"#; // Missing pet, timestamps
+
+        fs::write(&test_file, incomplete_json).expect("Should write incomplete JSON");
+
+        // Load should fail due to missing required fields
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "JSON missing required fields should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected Serialization error for missing required fields"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_save_file_format_validation_wrong_field_types() {
+        // Test that JSON with wrong field types is properly detected
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_wrong_types.json");
+
+        // Create JSON with wrong field types
+        let wrong_types_json = r#"{
+            "version": 1.0,
+            "pet": {
+                "happiness": "seventy-five",
+                "health": true,
+                "hunger": null,
+                "energy": 90.5,
+                "cleanliness": 65
+            },
+            "pet_state": 1,
+            "last_updated": 1234567890,
+            "created_at": "not-a-timestamp",
+            "total_lifetime_hours": "five point five"
+        }"#;
+
+        fs::write(&test_file, wrong_types_json).expect("Should write wrong types JSON");
+
+        // Load should fail due to type mismatches
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "JSON with wrong field types should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected Serialization error for wrong field types"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_version_compatibility_validation_current_version() {
+        // Test that current version (1.0.0) is accepted
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Current version should pass validation
+        let result = save_data.validate();
+        assert!(result.is_ok(), "Current version should be compatible");
+
+        // Should serialize and deserialize successfully
+        let json = save_data.to_json().unwrap();
+        let loaded = SaveData::from_json(&json).unwrap();
+        assert_eq!(loaded.version, "1.0.0");
+    }
+
+    #[test]
+    fn test_version_compatibility_validation_empty_version() {
+        // Test that empty version field is detected and rejected
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = String::new(); // Empty version
+
+        let result = save_data.validate();
+        assert!(result.is_err(), "Empty version should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Version(msg) => {
+                assert!(msg.contains("Version field is empty"));
+            }
+            _ => panic!("Expected Version error for empty version"),
+        }
+    }
+
+    #[test]
+    fn test_version_compatibility_validation_future_version() {
+        // Test handling of future version numbers
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_future_version.json");
+
+        // Create save file with future version
+        let future_version_json = r#"{
+            "version": "2.5.0",
+            "pet": {
+                "happiness": 75,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 5.5
+        }"#;
+
+        fs::write(&test_file, future_version_json).expect("Should write future version JSON");
+
+        // Should load successfully but version will be preserved
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_ok(), "Future version should be loadable");
+
+        let loaded_data = result.unwrap();
+        assert_eq!(loaded_data.version, "2.5.0");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_version_compatibility_validation_malformed_version() {
+        // Test handling of malformed version strings
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_malformed_version.json");
+
+        // Create save file with malformed version
+        let malformed_version_json = r#"{
+            "version": "version-1-point-0",
+            "pet": {
+                "happiness": 75,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 5.5
+        }"#;
+
+        fs::write(&test_file, malformed_version_json).expect("Should write malformed version JSON");
+
+        // Should load (version is just a string field, no format validation currently)
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_ok(), "Malformed version should still load");
+
+        let loaded_data = result.unwrap();
+        assert_eq!(loaded_data.version, "version-1-point-0");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_data_integrity_validation_pet_stats_valid_range() {
+        // Test that pet stats within valid range (0-100) are accepted
+        let mut pet = Pet::new();
+        pet.set_happiness(0);   // Min value
+        pet.set_health(50);     // Mid value
+        pet.set_hunger(100);    // Max value
+        pet.set_energy(25);
+        pet.set_cleanliness(75);
+
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Should pass validation
+        let result = save_data.validate();
+        assert!(result.is_ok(), "Pet stats within valid range should pass validation");
+    }
+
+    #[test]
+    fn test_data_integrity_validation_pet_stats_invalid_range() {
+        // Test that pet stats outside valid range (0-100) are rejected
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Test happiness over 100
+        save_data.pet.happiness = 150;
+        let result = save_data.validate();
+        assert!(result.is_err(), "Pet happiness over 100 should fail validation");
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Pet stats are outside valid range"));
+            }
+            _ => panic!("Expected InvalidData error for invalid pet stats"),
+        }
+
+        // Reset and test health over 100
+        save_data.pet.happiness = 50;
+        save_data.pet.health = 255; // Max u8 value
+        let result = save_data.validate();
+        assert!(result.is_err(), "Pet health over 100 should fail validation");
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Pet stats are outside valid range"));
+            }
+            _ => panic!("Expected InvalidData error for invalid pet health"),
+        }
+    }
+
+    #[test]
+    fn test_data_integrity_validation_lifetime_hours() {
+        // Test validation of total_lifetime_hours field
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Valid positive hours should pass
+        save_data.total_lifetime_hours = 123.45;
+        assert!(save_data.validate().is_ok(), "Positive lifetime hours should be valid");
+
+        // Zero hours should pass
+        save_data.total_lifetime_hours = 0.0;
+        assert!(save_data.validate().is_ok(), "Zero lifetime hours should be valid");
+
+        // Negative hours should fail
+        save_data.total_lifetime_hours = -5.0;
+        let result = save_data.validate();
+        assert!(result.is_err(), "Negative lifetime hours should fail validation");
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("total_lifetime_hours cannot be negative"));
+            }
+            _ => panic!("Expected InvalidData error for negative lifetime hours"),
+        }
+    }
+
+    #[test]
+    fn test_data_integrity_validation_timestamp_logic() {
+        // Test that timestamp logic is validated (last_updated >= created_at)
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Valid timestamps (last_updated >= created_at) should pass
+        save_data.created_at = Utc::now() - chrono::Duration::hours(2);
+        save_data.last_updated = Utc::now();
+        assert!(save_data.validate().is_ok(), "Valid timestamp order should pass");
+
+        // Equal timestamps should pass
+        let now = Utc::now();
+        save_data.created_at = now;
+        save_data.last_updated = now;
+        assert!(save_data.validate().is_ok(), "Equal timestamps should pass");
+
+        // Invalid timestamps (last_updated < created_at) should fail
+        save_data.created_at = Utc::now();
+        save_data.last_updated = Utc::now() - chrono::Duration::hours(1);
+        let result = save_data.validate();
+        assert!(result.is_err(), "Invalid timestamp order should fail validation");
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("last_updated is before created_at"));
+            }
+            _ => panic!("Expected Corruption error for invalid timestamp order"),
+        }
+    }
+
+    #[test]
+    fn test_corruption_detection_empty_file() {
+        // Test detection of empty save files
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_empty_file.json");
+
+        // Create empty file
+        fs::write(&test_file, "").expect("Should create empty file");
+
+        // Load should detect empty file as corruption
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Empty file should be detected as corruption");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("JSON string is empty"));
+            }
+            _ => panic!("Expected Corruption error for empty file"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_corruption_detection_truncated_file() {
+        // Test detection of truncated save files
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_truncated.json");
+
+        // Create truncated JSON (incomplete data)
+        let truncated_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 75,
+                "health": 80"#; // Truncated in the middle
+
+        fs::write(&test_file, truncated_json).expect("Should write truncated JSON");
+
+        // Load should detect truncation as corruption
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Truncated file should be detected as corruption");
+
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected Serialization error for truncated file"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_corruption_detection_inconsistent_data() {
+        // Test detection of logically inconsistent data
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_inconsistent.json");
+
+        // Create JSON with inconsistent data (impossible timestamp order)
+        let inconsistent_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 75,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T10:00:00Z",
+            "created_at": "2026-02-16T12:00:00Z",
+            "total_lifetime_hours": 5.5
+        }"#; // last_updated is before created_at
+
+        fs::write(&test_file, inconsistent_json).expect("Should write inconsistent JSON");
+
+        // Load should detect logical inconsistency
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Inconsistent data should be detected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("last_updated is before created_at"));
+            }
+            _ => panic!("Expected Corruption error for inconsistent timestamps"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_corruption_detection_garbage_data() {
+        // Test detection of completely corrupted/garbage data
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_garbage.json");
+
+        // Create file with random garbage data
+        let garbage_data = "This is not JSON at all! Random garbage 12345 !@#$%^&*()";
+        fs::write(&test_file, garbage_data).expect("Should write garbage data");
+
+        // Load should detect garbage as corruption
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Garbage data should be detected as corruption");
+
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected Serialization error for garbage data"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_corruption_detection_extreme_values() {
+        // Test detection of extreme/impossible values that indicate corruption
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_extreme_values.json");
+
+        // Create JSON with extreme values that indicate corruption
+        let extreme_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 999,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:00:00Z",
+            "total_lifetime_hours": -999999.0
+        }"#;
+
+        fs::write(&test_file, extreme_json).expect("Should write extreme values JSON");
+
+        // Load should detect extreme values as corruption/invalid data
+        let result = SaveData::load_pet(&test_file);
+        assert!(result.is_err(), "Extreme values should be detected as invalid");
+
+        match result.unwrap_err() {
+            SaveError::InvalidData(_) => {
+                // Either pet stats out of range or negative lifetime hours
+            }
+            SaveError::Serialization(_) => {
+                // JSON deserialization might fail on extreme values for u8 fields
+            }
+            _ => panic!("Expected InvalidData or Serialization error for extreme values"),
+        }
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_comprehensive_validation_workflow() {
+        // Test the complete validation workflow from save to load
+        let mut pet = Pet::new();
+        pet.set_happiness(85);
+        pet.set_health(70);
+        pet.set_hunger(40);
+        pet.set_energy(95);
+        pet.set_cleanliness(60);
+
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.add_lifetime_hours(25.75);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_comprehensive_validation.json");
+
+        // Step 1: Validation during save
+        let save_result = save_data.save_pet(&test_file);
+        assert!(save_result.is_ok(), "Valid data should save successfully with validation");
+
+        // Step 2: File should exist and be readable
+        assert!(test_file.exists(), "Save file should exist after successful save");
+
+        // Step 3: Validation during load
+        let load_result = SaveData::load_pet(&test_file);
+        assert!(load_result.is_ok(), "Valid save file should load successfully with validation");
+
+        let loaded_data = load_result.unwrap();
+
+        // Step 4: Verify data integrity after full validation cycle
+        assert_eq!(loaded_data.version, save_data.version);
+        assert_eq!(loaded_data.pet.happiness, save_data.pet.happiness);
+        assert_eq!(loaded_data.pet.health, save_data.pet.health);
+        assert_eq!(loaded_data.pet.hunger, save_data.pet.hunger);
+        assert_eq!(loaded_data.pet.energy, save_data.pet.energy);
+        assert_eq!(loaded_data.pet.cleanliness, save_data.pet.cleanliness);
+        assert_eq!(loaded_data.pet_state, save_data.pet_state);
+        assert_eq!(loaded_data.total_lifetime_hours, save_data.total_lifetime_hours);
+        assert_eq!(loaded_data.created_at, save_data.created_at);
+        assert_eq!(loaded_data.last_updated, save_data.last_updated);
+
+        // Step 5: Re-validation of loaded data
+        let validation_result = loaded_data.validate();
+        assert!(validation_result.is_ok(), "Loaded data should still pass validation");
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    // Tests for enhanced validation and corruption detection
+
+    #[test]
+    fn test_validate_version_compatibility_current_version() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let result = save_data.validate_version_compatibility();
+        assert!(result.is_ok(), "Current version should be compatible");
+    }
+
+    #[test]
+    fn test_validate_version_compatibility_future_major_version() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = "2.0.0".to_string();
+
+        let result = save_data.validate_version_compatibility();
+        assert!(result.is_err(), "Future major version should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Version(msg) => {
+                assert!(msg.contains("newer than supported version"));
+            }
+            _ => panic!("Expected Version error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_version_compatibility_old_version() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = "0.9.0".to_string();
+
+        let result = save_data.validate_version_compatibility();
+        assert!(result.is_err(), "Old version should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Version(msg) => {
+                assert!(msg.contains("too old and no longer supported"));
+            }
+            _ => panic!("Expected Version error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_version_compatibility_malformed_version() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = "invalid.version".to_string();
+
+        let result = save_data.validate_version_compatibility();
+        assert!(result.is_err(), "Malformed version should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Version(msg) => {
+                // The error should be about invalid version format since "invalid.version" has only 2 parts
+                assert!(msg.contains("Invalid version format") || msg.contains("expected 'major.minor.patch'"));
+            }
+            _ => panic!("Expected Version error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_data_integrity_unreasonable_lifetime() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.total_lifetime_hours = 365.0 * 24.0 * 20.0; // 20 years
+
+        let result = save_data.validate_data_integrity();
+        assert!(result.is_err(), "Unreasonable lifetime should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("exceeds reasonable maximum"));
+            }
+            _ => panic!("Expected InvalidData error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_data_integrity_future_timestamps() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Set timestamps to far future
+        let far_future = Utc::now() + chrono::Duration::days(1);
+        save_data.created_at = far_future;
+        save_data.last_updated = far_future;
+
+        let result = save_data.validate_data_integrity();
+        assert!(result.is_err(), "Future timestamps should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("unreasonably far in the future"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_corruption_indicators_dead_pet_with_health() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Dead);
+        // Dead pet should have 0 health, but we set it to 50
+        save_data.pet.health = 50;
+
+        let result = save_data.validate_corruption_indicators();
+        assert!(result.is_err(), "Dead pet with non-zero health should be detected as corruption");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("Pet is marked as Dead but health is not 0"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_corruption_indicators_sick_pet_with_high_health() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Sick);
+        save_data.pet.health = 90; // Too high for sick pet
+
+        let result = save_data.validate_corruption_indicators();
+        assert!(result.is_err(), "Sick pet with high health should be detected as corruption");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("Pet is marked as Sick but health is too high"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_corruption_indicators_identical_stats_anomaly() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        // Set all stats to identical unusual value
+        save_data.pet.happiness = 37;
+        save_data.pet.health = 37;
+        save_data.pet.hunger = 37;
+        save_data.pet.energy = 37;
+        save_data.pet.cleanliness = 37;
+        save_data.total_lifetime_hours = 5.0; // Old enough that identical stats are suspicious
+
+        let result = save_data.validate_corruption_indicators();
+        assert!(result.is_err(), "Identical unusual stats should be detected as possible corruption");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("All pet stats have identical non-standard values"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_corruption_indicators_all_zero_stats_alive() {
+        let mut pet = Pet::new();
+        pet.happiness = 0;
+        pet.health = 0;
+        pet.hunger = 0;
+        pet.energy = 0;
+        pet.cleanliness = 0;
+        let save_data = SaveData::new(pet, PetState::Happy); // Not dead but all stats zero
+
+        let result = save_data.validate_corruption_indicators();
+        assert!(result.is_err(), "All zero stats with non-dead state should be detected as corruption");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("All stats are zero but pet is not marked as dead"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_file_format_valid_json() {
+        let valid_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 75,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 5.5
+        }"#;
+
+        let result = SaveData::validate_save_file_format(valid_json);
+        assert!(result.is_ok(), "Valid JSON should pass format validation");
+    }
+
+    #[test]
+    fn test_validate_save_file_format_empty_content() {
+        let result = SaveData::validate_save_file_format("");
+        assert!(result.is_err(), "Empty content should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("empty or contains only whitespace"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_file_format_too_small() {
+        let tiny_json = r#"{"v":"1"}"#;
+        let result = SaveData::validate_save_file_format(tiny_json);
+        assert!(result.is_err(), "Suspiciously small file should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("suspiciously small"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_file_format_too_large() {
+        // Create a very large string (over 1MB)
+        let large_json = format!("{{{}}}", "x".repeat(1024 * 1024 + 1));
+        let result = SaveData::validate_save_file_format(&large_json);
+        assert!(result.is_err(), "Suspiciously large file should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("suspiciously large"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_file_format_missing_required_fields() {
+        let incomplete_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 75
+            }
+        }"#;
+
+        let result = SaveData::validate_save_file_format(incomplete_json);
+        assert!(result.is_err(), "JSON missing required fields should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("missing required field"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_file_format_suspicious_patterns() {
+        let suspicious_json = r#"{
+            "version": "1.0.0",
+            "pet": null,
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 5.5
+        }"#;
+
+        let result = SaveData::validate_save_file_format(suspicious_json);
+        assert!(result.is_err(), "JSON with suspicious patterns should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("suspicious pattern"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_validate_save_file_format_invalid_json_syntax() {
+        let invalid_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 75,
+                "health": 80,
+                "hunger": 30,
+                "energy": 90,
+                "cleanliness": 65
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-16T12:00:00Z",
+            "created_at": "2026-02-16T10:30:00Z",
+            "total_lifetime_hours": 5.5
+        "#; // Missing closing brace
+
+        let result = SaveData::validate_save_file_format(invalid_json);
+        assert!(result.is_err(), "Invalid JSON syntax should be rejected");
+
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("not appear to be valid JSON object"));
+            }
+            _ => panic!("Expected Corruption error"),
+        }
+    }
+
+    #[test]
+    fn test_enhanced_validation_integration() {
+        // Test that all validation layers work together
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Test full validation pipeline
+        assert!(save_data.validate_version_compatibility().is_ok());
+        assert!(save_data.validate_data_integrity().is_ok());
+        assert!(save_data.validate_corruption_indicators().is_ok());
+        assert!(save_data.validate().is_ok());
+
+        // Test JSON format validation
+        let json = save_data.to_json().unwrap();
+        assert!(SaveData::validate_save_file_format(&json).is_ok());
+
+        // Test full round-trip with validation
+        let loaded = SaveData::from_json(&json).unwrap();
+        assert!(loaded.validate().is_ok());
     }
 }
