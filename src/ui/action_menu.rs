@@ -346,6 +346,40 @@ impl ActionMenu {
             .collect();
     }
 
+    /// Update action availability status including cooldown information
+    ///
+    /// This method checks each action against the pet's current state and cooldowns
+    /// to determine which actions are available and which are disabled due to cooldowns.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to check action availability against
+    /// * `cooldowns` - The action cooldowns tracker
+    pub fn update_action_availability_with_cooldowns(&mut self, pet: &crate::pet::Pet, cooldowns: &crate::actions::ActionCooldowns) {
+        self.action_availability = self.actions
+            .iter()
+            .map(|action| {
+                // First check basic action validity
+                let (is_valid, base_reason) = get_action_status(*action, pet);
+
+                if !is_valid {
+                    // If action is invalid due to pet state, return that reason
+                    (false, base_reason)
+                } else {
+                    // Check cooldown status
+                    let cooldown_config = crate::actions::ActionCooldownConfig::default();
+                    let (is_on_cooldown, remaining_minutes) = crate::actions::get_action_cooldown_status(*action, cooldowns, &cooldown_config);
+
+                    if is_on_cooldown {
+                        let remaining = remaining_minutes.unwrap_or(0);
+                        (false, format!("On cooldown ({} min remaining)", remaining))
+                    } else {
+                        (true, "Available".to_string())
+                    }
+                }
+            })
+            .collect();
+    }
+
     /// Get the availability status for a specific action
     ///
     /// # Arguments

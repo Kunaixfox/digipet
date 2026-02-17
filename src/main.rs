@@ -9,7 +9,6 @@ use std::time::Duration;
 use std::thread;
 use std::io::{self, Write};
 
-use crossterm::event::KeyCode;
 
 mod evolution;
 mod pet;
@@ -139,6 +138,9 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
     // Create display manager for real-time UI updates
     let mut display_manager = DisplayManager::new();
 
+    // Initialize action cooldowns for pet actions
+    let mut action_cooldowns = actions::ActionCooldowns::default();
+
     // Track last update time for pet stats
     let mut last_pet_update = std::time::Instant::now();
     let pet_update_interval = Duration::from_secs(5); // Update every 5 seconds
@@ -170,29 +172,32 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
                     break;
                 }
 
-                // Handle other keys in future tasks
-                match key {
-                    KeyCode::Char('1') => {
-                        // Feed action placeholder - will be implemented in later tasks
-                        display_manager.force_refresh();
+                // Handle action keys (1-5) with actual pet action execution
+                if input::can_execute_action_from_key(key) {
+                    let action_result = input::execute_action_from_key(key, &mut save_data.pet, &mut action_cooldowns);
+
+                    if let Some(result) = action_result {
+                        match result {
+                            actions::DetailedActionResult::Success { message, stat_changes: _ } => {
+                                // Show success message in UI
+                                let status_message = ui::StatusMessage::action_result(message, false);
+                                display_manager.add_message(status_message, Duration::from_secs(3));
+
+                                // Update pet state after successful action
+                                save_data.pet_state = save_data.pet.calculate_state();
+                                save_data.update_timestamp();
+                                display_manager.force_refresh();
+                            }
+                            actions::DetailedActionResult::Failed { message } => {
+                                // Show error message in UI
+                                let status_message = ui::StatusMessage::action_result(message, true);
+                                display_manager.add_message(status_message, Duration::from_secs(3));
+
+                                // Still refresh display to show any error indicators
+                                display_manager.force_refresh();
+                            }
+                        }
                     }
-                    KeyCode::Char('2') => {
-                        // Play action placeholder - will be implemented in later tasks
-                        display_manager.force_refresh();
-                    }
-                    KeyCode::Char('3') => {
-                        // Train action placeholder - will be implemented in later tasks
-                        display_manager.force_refresh();
-                    }
-                    KeyCode::Char('4') => {
-                        // Clean action placeholder - will be implemented in later tasks
-                        display_manager.force_refresh();
-                    }
-                    KeyCode::Char('5') => {
-                        // Sleep action placeholder - will be implemented in later tasks
-                        display_manager.force_refresh();
-                    }
-                    _ => {}
                 }
             }
         }
