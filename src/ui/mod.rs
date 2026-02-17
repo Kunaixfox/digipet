@@ -59,6 +59,6 @@ pub use sleep_display::{SleepDisplay, SleepStatus, format_sleep_duration, should
 #[allow(unused_imports)]
 pub use sprite_renderer::{SpriteRenderer, render_pet_sprite, get_sprite_content_with_effects, get_sprite_info};
 #[allow(unused_imports)]
-pub use startup_screen::{StartupScreen, StartupOption};
+pub use startup_screen::{StartupScreen, StartupOption, LoadingState};
 #[allow(unused_imports)]
 pub use stats_panel::StatsPanel;

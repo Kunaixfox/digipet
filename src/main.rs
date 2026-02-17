@@ -21,66 +21,65 @@ mod input;
 
 use pet::Pet;
 use save::{SaveData, SaveError};
-use ui::DisplayManager;
+use ui::{DisplayManager, StartupScreen, LoadingState};
 
 /// Global flag to indicate when the application should shut down
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     println!("DigiPet - Virtual Pet TUI Application");
-    println!("Initializing...");
 
     // Set up signal handler for graceful shutdown
     setup_signal_handler();
-
-    // Load existing save or create new pet (Task 31 implementation)
-    let mut save_data = match load_or_create_pet() {
-        Ok(data) => {
-            println!("Pet loaded successfully!");
-            data
-        }
-        Err(e) => {
-            eprintln!("Failed to load pet: {}", e);
-            println!("Creating new pet...");
-            let pet = Pet::new();
-            let pet_state = pet.calculate_state();
-            SaveData::new(pet, pet_state)
-        }
-    };
-
-    println!("Pet Status: {:?}", save_data.pet_state);
-    println!("Evolution Stage: {:?}", save_data.pet.evolution_stage);
-    println!("Health: {}, Happiness: {}, Hunger: {}, Energy: {}, Cleanliness: {}",
-             save_data.pet.health, save_data.pet.happiness, save_data.pet.hunger,
-             save_data.pet.energy, save_data.pet.cleanliness);
 
     // Check if we should run in TUI mode or console mode
     let args: Vec<String> = std::env::args().collect();
     let use_tui = args.len() > 1 && (args[1] == "--tui" || args[1] == "-t");
 
     if use_tui {
-        println!("Starting TUI mode...");
-        println!("Press 'q' or ESC in TUI to quit.");
-        thread::sleep(Duration::from_millis(1000)); // Brief pause to read message
-
-        // Run TUI mode
-        if let Err(e) = run_tui_mode(&mut save_data) {
+        // Run TUI mode with integrated startup screen (Task 84 implementation)
+        if let Err(e) = run_tui_with_startup() {
             eprintln!("TUI Error: {}", e);
+            std::process::exit(1);
         }
     } else {
+        // Legacy console mode - use old save/load logic for backwards compatibility
+        println!("Initializing...");
+
+        // Load existing save or create new pet (Task 31 implementation)
+        let mut save_data = match load_or_create_pet() {
+            Ok(data) => {
+                println!("Pet loaded successfully!");
+                data
+            }
+            Err(e) => {
+                eprintln!("Failed to load pet: {}", e);
+                println!("Creating new pet...");
+                let pet = Pet::new();
+                let pet_state = pet.calculate_state();
+                SaveData::new(pet, pet_state)
+            }
+        };
+
+        println!("Pet Status: {:?}", save_data.pet_state);
+        println!("Evolution Stage: {:?}", save_data.pet.evolution_stage);
+        println!("Health: {}, Happiness: {}, Hunger: {}, Energy: {}, Cleanliness: {}",
+                 save_data.pet.health, save_data.pet.happiness, save_data.pet.hunger,
+                 save_data.pet.energy, save_data.pet.cleanliness);
+
         // Simple console game loop that can be interrupted (Task 87 basic implementation)
         println!("Pet is alive! Press Ctrl+C to save and exit.");
         println!("(Use --tui or -t flag to run in TUI mode)");
         run_game_loop(&mut save_data);
-    }
 
-    // Save on exit
-    if let Err(e) = save_pet_on_exit(&save_data) {
-        eprintln!("Failed to save pet on exit: {}", e);
-        std::process::exit(1);
-    }
+        // Save on exit
+        if let Err(e) = save_pet_on_exit(&save_data) {
+            eprintln!("Failed to save pet on exit: {}", e);
+            std::process::exit(1);
+        }
 
-    println!("Pet saved successfully. Goodbye!");
+        println!("Pet saved successfully. Goodbye!");
+    }
 }
 
 /// Load existing save file or create new pet
@@ -128,6 +127,109 @@ fn run_game_loop(save_data: &mut SaveData) {
     if loop_count % 60 != 0 {
         println!(); // Add newline if we were printing dots
     }
+}
+
+/// Run the TUI with integrated startup screen for save/load operations (Task 84 implementation)
+fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize terminal
+    let mut terminal = terminal::init_tui()?;
+
+    // Create startup screen
+    let mut startup_screen = StartupScreen::new();
+    let mut save_data: Option<SaveData> = None;
+
+    // Startup screen loop - handle save/load operations with UI feedback
+    loop {
+        // Draw startup screen
+        terminal.draw(|f| {
+            let area = f.size();
+            startup_screen.render(f, area);
+        })?;
+
+        // Handle events
+        if terminal::has_event()? {
+            if let Some(key) = terminal::read_key_event()? {
+                if terminal::is_quit_key(key) {
+                    break;
+                }
+
+                // Handle startup screen navigation and selection
+                use crossterm::event::KeyCode;
+                match key {
+                    KeyCode::Up => {
+                        if !startup_screen.is_loading() {
+                            startup_screen.select_previous();
+                        }
+                    }
+                    KeyCode::Down => {
+                        if !startup_screen.is_loading() {
+                            startup_screen.select_next();
+                        }
+                    }
+                    KeyCode::Enter => {
+                        if !startup_screen.is_loading() {
+                            // Execute selected option
+                            match startup_screen.execute_selected_option() {
+                                Ok(data) => {
+                                    save_data = Some(data);
+                                    // Brief pause to show success message
+                                    thread::sleep(Duration::from_millis(1500));
+                                    break; // Move to main game
+                                }
+                                Err(_error) => {
+                                    // Error state is already set in startup_screen
+                                    // User can press Enter again to recover with new game
+                                }
+                            }
+                        } else if matches!(startup_screen.get_loading_state(), LoadingState::Error(_)) {
+                            // User pressed Enter on error screen - recover with new game
+                            match startup_screen.recover_with_new_game() {
+                                Ok(data) => {
+                                    save_data = Some(data);
+                                    // Brief pause to show success message
+                                    thread::sleep(Duration::from_millis(1500));
+                                    break; // Move to main game
+                                }
+                                Err(e) => {
+                                    eprintln!("Failed to create new game: {}", e);
+                                    return Err(Box::new(e));
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Small delay to prevent CPU spinning
+        thread::sleep(Duration::from_millis(50));
+
+        // Check for shutdown signal
+        if SHUTDOWN.load(std::sync::atomic::Ordering::Relaxed) {
+            break;
+        }
+    }
+
+    // If we have save data, run the main game
+    if let Some(mut save_data) = save_data {
+        // Hide startup screen for the main game
+        startup_screen.hide();
+
+        // Run main TUI game loop
+        run_tui_mode(&mut save_data)?;
+
+        // Save on exit
+        if let Err(e) = save_pet_on_exit(&save_data) {
+            eprintln!("Failed to save pet on exit: {}", e);
+            terminal::cleanup_tui()?;
+            return Err(Box::new(e));
+        }
+    }
+
+    // Cleanup terminal
+    terminal::cleanup_tui()?;
+    Ok(())
 }
 
 /// Run the TUI version of the game with ratatui event loop
