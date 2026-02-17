@@ -1349,6 +1349,322 @@ mod tests {
         let result = super::evolve_pet(&mut pet);
         assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Child));
     }
+
+    // Additional comprehensive age calculation tests for evolution system
+    #[test]
+    fn test_age_calculation_integration_with_evolution_timing() {
+        // Test that age calculation correctly integrates with evolution timing requirements
+        let birth_time = Utc::now() - Duration::hours(25);
+        let mut pet = Pet {
+            happiness: 55,
+            health: 55,
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+            last_updated: Utc::now(),
+            evolution_stage: EvolutionStage::Child,
+            birth_time,
+            evolution_points: 60,
+        };
+
+        // Pet should meet Child -> Teen requirements (24 hours minimum age)
+        assert!(pet.age_in_hours() >= 24.0, "Pet age should be at least 24 hours");
+        assert!(can_evolve(&pet), "Pet should be able to evolve with 25+ hours age");
+
+        // Test with age just under the requirement
+        pet.birth_time = Utc::now() - Duration::minutes(1439); // 23.98 hours
+        assert!(pet.age_in_hours() < 24.0, "Pet age should be just under 24 hours");
+        assert!(!can_evolve(&pet), "Pet should not evolve with age just under requirement");
+    }
+
+    #[test]
+    fn test_age_calculation_precision_for_evolution_requirements() {
+        // Test that fractional age calculations work correctly for evolution requirements
+        let test_cases = vec![
+            // Egg -> Baby requires 1.0 hours
+            (Duration::minutes(59), EvolutionStage::Egg, false), // 0.98 hours - should fail
+            (Duration::minutes(60), EvolutionStage::Egg, true),  // 1.0 hours - should pass
+            (Duration::minutes(61), EvolutionStage::Egg, true),  // 1.02 hours - should pass
+
+            // Baby -> Child requires 6.0 hours
+            (Duration::minutes(359), EvolutionStage::Baby, false), // 5.98 hours - should fail
+            (Duration::minutes(360), EvolutionStage::Baby, true),  // 6.0 hours - should pass
+            (Duration::minutes(361), EvolutionStage::Baby, true),  // 6.02 hours - should pass
+        ];
+
+        for (duration, stage, should_evolve) in test_cases {
+            let birth_time = Utc::now() - duration;
+            let pet = Pet {
+                happiness: 80, // Meets all stat requirements
+                health: 80,
+                hunger: 50,
+                energy: 50,
+                cleanliness: 50,
+                last_updated: Utc::now(),
+                evolution_stage: stage,
+                birth_time,
+                evolution_points: 100, // Meets all point requirements
+            };
+
+            let age_hours = pet.age_in_hours();
+            let can_evolve_result = can_evolve(&pet);
+
+            if should_evolve {
+                assert!(can_evolve_result,
+                    "Pet at stage {:?} with age {} hours should be able to evolve",
+                    stage, age_hours);
+            } else {
+                assert!(!can_evolve_result,
+                    "Pet at stage {:?} with age {} hours should NOT be able to evolve",
+                    stage, age_hours);
+            }
+        }
+    }
+
+    #[test]
+    fn test_comprehensive_eligibility_checking_all_requirements() {
+        // Test that eligibility checking correctly evaluates ALL requirements together
+        let base_pet = create_test_pet_with_evolution(
+            50, 50, 50, 50, 50,
+            EvolutionStage::Child,
+            25.0, // Meets age for Child -> Teen (24 hours)
+            50,   // Meets points for Child -> Teen (50 points)
+        );
+
+        // Test that all requirements must be met simultaneously
+        let requirement_tests = vec![
+            // (happiness, health, age_hours, evolution_points, should_evolve, description)
+            (55, 55, 25.0, 50, true, "All requirements met"),
+            (49, 55, 25.0, 50, false, "Happiness too low (49 < 50)"),
+            (55, 49, 25.0, 50, false, "Health too low (49 < 50)"),
+            (55, 55, 23.9, 50, false, "Age too low (23.9 < 24.0)"),
+            (55, 55, 25.0, 49, false, "Evolution points too low (49 < 50)"),
+            (50, 50, 24.0, 50, true, "Exact minimum requirements"),
+            (100, 100, 100.0, 1000, true, "Far exceeding requirements"),
+        ];
+
+        for (happiness, health, age_hours, evolution_points, should_evolve, description) in requirement_tests {
+            let mut pet = base_pet.clone();
+            pet.happiness = happiness;
+            pet.health = health;
+            pet.evolution_points = evolution_points;
+            pet.birth_time = Utc::now() - Duration::milliseconds((age_hours * 3600.0 * 1000.0) as i64);
+
+            let actual_can_evolve = can_evolve(&pet);
+            assert_eq!(actual_can_evolve, should_evolve,
+                "Test failed for: {} (happiness={}, health={}, age={}, points={})",
+                description, happiness, health, age_hours, evolution_points);
+        }
+    }
+
+    #[test]
+    fn test_evolution_progression_edge_cases() {
+        // Test edge cases in evolution progression logic
+
+        // Test evolution at exact boundaries
+        let mut pet = create_test_pet_with_evolution(
+            60, 60, 50, 50, 50,
+            EvolutionStage::Teen,
+            72.0, // Exact minimum for Teen -> Adult
+            150,  // Exact minimum for Teen -> Adult
+        );
+
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Adult));
+        assert_eq!(pet.evolution_stage, EvolutionStage::Adult);
+
+        // Test that pet can't evolve again immediately (doesn't meet Adult -> Elder requirements)
+        let result2 = evolve_pet(&mut pet);
+        assert_eq!(result2, EvolutionResult::RequirementsNotMet);
+        assert_eq!(pet.evolution_stage, EvolutionStage::Adult);
+    }
+
+    #[test]
+    fn test_evolution_progression_through_all_stages_sequentially() {
+        // Test systematic progression through all evolution stages
+        let mut pet = create_test_pet_with_evolution(
+            80, 80, 50, 50, 50,
+            EvolutionStage::Egg,
+            1.1, // Just over minimum for Egg -> Baby
+            0,
+        );
+
+        // Egg -> Baby
+        assert!(can_evolve(&pet));
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Baby));
+
+        // Set up for Baby -> Child (need age and points)
+        pet.birth_time = Utc::now() - Duration::hours(7); // 7 hours old (> 6 required)
+        pet.evolution_points = 15; // > 10 required
+
+        assert!(can_evolve(&pet));
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Child));
+
+        // Set up for Child -> Teen
+        pet.birth_time = Utc::now() - Duration::hours(25); // 25 hours old (> 24 required)
+        pet.evolution_points = 60; // > 50 required
+
+        assert!(can_evolve(&pet));
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Teen));
+
+        // Set up for Teen -> Adult
+        pet.birth_time = Utc::now() - Duration::hours(75); // 75 hours old (> 72 required)
+        pet.evolution_points = 200; // > 150 required
+
+        assert!(can_evolve(&pet));
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Adult));
+
+        // Set up for Adult -> Elder
+        pet.birth_time = Utc::now() - Duration::hours(170); // 170 hours old (> 168 required)
+        pet.evolution_points = 350; // > 300 required
+        pet.happiness = 75; // Meet higher requirement for Adult -> Elder
+        pet.health = 75;
+
+        assert!(can_evolve(&pet));
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Elder));
+
+        // Elder can't evolve further
+        assert!(!can_evolve(&pet));
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::AlreadyFinalStage);
+    }
+
+    #[test]
+    fn test_auto_evolution_with_complex_age_scenarios() {
+        // Test auto-evolution with complex age and time scenarios
+
+        // Pet that's been offline for a very long time and should evolve multiple stages
+        let mut pet = create_test_pet_with_evolution(
+            85, 85, 50, 50, 50,
+            EvolutionStage::Egg,
+            200.0, // 200 hours old - should allow evolution all the way to Elder
+            500,   // Plenty of points
+        );
+
+        let results = auto_evolve_pet(&mut pet);
+
+        // Should evolve through all stages: Egg->Baby->Child->Teen->Adult->Elder
+        assert_eq!(results.len(), 5);
+
+        let expected_stages = vec![
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for (i, result) in results.iter().enumerate() {
+            match result {
+                EvolutionResult::Evolved(stage) => {
+                    assert_eq!(*stage, expected_stages[i],
+                        "Evolution {} should result in stage {:?}", i, expected_stages[i]);
+                }
+                _ => panic!("All auto-evolution results should be successful evolutions"),
+            }
+        }
+
+        assert_eq!(pet.evolution_stage, EvolutionStage::Elder);
+    }
+
+    #[test]
+    fn test_age_calculation_edge_cases_for_evolution() {
+        // Test edge cases with age calculation that might affect evolution
+
+        // Test with very precise timing around boundaries
+        let precise_test_cases = vec![
+            // Very close to 1 hour boundary (Egg -> Baby)
+            (3599.9, EvolutionStage::Egg, false), // 59.999 minutes - should fail
+            (3600.1, EvolutionStage::Egg, true),  // 60.001 minutes - should pass
+        ];
+
+        for (seconds, stage, should_evolve) in precise_test_cases {
+            let birth_time = Utc::now() - Duration::milliseconds((seconds * 1000.0) as i64);
+            let pet = Pet {
+                happiness: 25, // Meets minimum for Egg -> Baby
+                health: 25,    // Meets minimum for Egg -> Baby
+                hunger: 50,
+                energy: 50,
+                cleanliness: 50,
+                last_updated: Utc::now(),
+                evolution_stage: stage,
+                birth_time,
+                evolution_points: 0, // Meets requirement for Egg -> Baby
+            };
+
+            let age_hours = pet.age_in_hours();
+            let can_evolve_result = can_evolve(&pet);
+
+            if should_evolve {
+                assert!(can_evolve_result,
+                    "Pet with age {} hours ({} seconds) should be able to evolve from {:?}",
+                    age_hours, seconds, stage);
+            } else {
+                assert!(!can_evolve_result,
+                    "Pet with age {} hours ({} seconds) should NOT be able to evolve from {:?}",
+                    age_hours, seconds, stage);
+            }
+        }
+    }
+
+    #[test]
+    fn test_evolution_system_comprehensive_integration() {
+        // Comprehensive test of all evolution system components working together
+
+        let mut pet = create_test_pet_with_evolution(
+            30, 30, 50, 50, 50, // Poor stats initially
+            EvolutionStage::Egg,
+            0.5, // Too young initially
+            0,   // No points initially
+        );
+
+        // Pet shouldn't be able to evolve yet (too young, poor stats)
+        assert!(!can_evolve(&pet), "Pet should not evolve initially");
+        assert_eq!(assess_care_quality(&pet), CareQuality::Poor, "Initial care quality should be poor");
+
+        // Improve care quality first
+        pet.happiness = 80;
+        pet.health = 80;
+        pet.hunger = 80;
+        pet.energy = 80;
+        pet.cleanliness = 80;
+
+        // Verify care quality is now excellent
+        assert_eq!(assess_care_quality(&pet), CareQuality::Excellent, "Care quality should now be excellent");
+
+        // Award points with excellent care
+        let points_awarded = award_evolution_points(&mut pet, 1.0);
+        assert_eq!(points_awarded, 3, "Should get 3 points for excellent care over 1 hour");
+
+        // Still too young
+        assert!(!can_evolve(&pet), "Pet should still be too young");
+
+        // Age the pet enough to meet requirements
+        pet.birth_time = Utc::now() - Duration::hours(2); // Now 2 hours old
+
+        // Now should be able to evolve
+        assert!(can_evolve(&pet), "Pet should now be able to evolve");
+
+        // Evolve and verify
+        let result = evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Baby));
+        assert_eq!(pet.evolution_points, 3); // Points should be preserved
+
+        // Test that evolution preserves all the right data
+        assert_eq!(pet.happiness, 80); // Stats preserved
+        assert_eq!(pet.health, 80);
+        assert_eq!(pet.evolution_stage, EvolutionStage::Baby); // Stage updated
+
+        // Test continued aging and point accumulation
+        let more_points = award_evolution_points(&mut pet, 5.0);
+        assert_eq!(more_points, 15); // 3 points/hour * 5 hours = 15 points
+        assert_eq!(pet.evolution_points, 18); // 3 + 15 = 18 total points
+    }
 }
 
 /// QA Tests for Task 27: Add evolution notification system
