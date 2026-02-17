@@ -1,0 +1,29 @@
+[package]
+name = "digipet"
+version = "0.1.0"
+edition = "2021"
+authors = ["DigiPet Team"]
+description = "A desktop virtual pet TUI application inspired by Digivices and Tamagotchi"
+license = "MIT"
+
+[dependencies]
+# TUI dependencies will be added in later tasks
+# ratatui = "0.26"
+# crossterm = "0.27"
+
+# Serialization dependencies will be added in later tasks
+# serde = { version = "1.0", features = ["derive"] }
+# serde_json = "1.0"
+
+# Time handling dependencies will be added in later tasks
+# chrono = { version = "0.4", features = ["serde"] }
+
+# Error handling dependencies will be added in later tasks
+# thiserror = "1.0"
+
+[dev-dependencies]
+# Testing dependencies will be added as needed
+
+[[bin]]
+name = "digipet"
+path = "src/main.rs"
