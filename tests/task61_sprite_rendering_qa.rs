@@ -98,11 +98,10 @@ fn test_task_61_sprite_display_based_on_pet_state() {
         assert!(displayed_sprite.contains('\n'),
                "Display sprite for {} state should be multi-line", state_name);
 
-        // For current implementation, sprite should be based on evolution stage
-        // (state-specific sprites are planned for future)
-        let expected_sprite = sprites::get_sprite(pet.evolution_stage);
+        // Sprites should now be state-dependent (implemented in Task 69)
+        let expected_sprite = sprites::get_sprite_with_state(pet.evolution_stage, expected_state);
         assert_eq!(displayed_sprite, expected_sprite,
-                  "Display sprite for {} state should be based on evolution stage", state_name);
+                  "Display sprite for {} state should match state-specific sprite", state_name);
     }
 }
 

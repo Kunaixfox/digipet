@@ -92,8 +92,14 @@ impl SpriteRenderer {
     /// * `frame` - The ratatui frame to render to
     /// * `pet` - The pet to display
     pub fn render(&self, frame: &mut Frame, pet: &Pet) {
-        // Get the base sprite for the pet's evolution stage
-        let base_sprite = sprites::get_display_sprite(pet);
+        // Get the sprite based on whether state effects are enabled
+        let base_sprite = if self.apply_state_effects {
+            // Use state-dependent sprites when effects are enabled
+            sprites::get_display_sprite(pet)
+        } else {
+            // Use base evolution sprite when effects are disabled
+            sprites::get_sprite(pet.evolution_stage)
+        };
         let pet_state = pet.calculate_state();
 
         // Calculate the rendering area (account for borders if enabled)
@@ -142,7 +148,7 @@ impl SpriteRenderer {
     ///
     /// # Returns
     /// A Text object with state-based visual effects applied
-    fn apply_state_visual_effects<'a>(&self, sprite: &'a str, state: PetState, area: Rect) -> Text<'a> {
+    pub fn apply_state_visual_effects<'a>(&self, sprite: &'a str, state: PetState, area: Rect) -> Text<'a> {
         let mut base_text = self.center_sprite_in_area(sprite, area);
 
         match state {
@@ -177,9 +183,14 @@ impl SpriteRenderer {
     /// # Arguments
     /// * `text` - The base text to modify
     /// * `area` - The rendering area
-    fn add_sleep_indicator<'a>(&self, text: &mut Text<'a>, area: Rect) {
-        // Add "ZZZ" to the top-right of the sprite area
-        if area.width > 10 && area.height > 2 {
+    pub fn add_sleep_indicator<'a>(&self, text: &mut Text<'a>, area: Rect) {
+        // Check if sprite already contains sleep indicator
+        let already_has_sleep_indicator = text.lines.iter().any(|line| {
+            line.spans.iter().any(|span| span.content.contains("zzZ") || span.content.contains("ZZZ"))
+        });
+
+        // Only add sleep indicator if not already present and area is large enough
+        if !already_has_sleep_indicator && area.width > 10 && area.height > 2 {
             if let Some(first_line) = text.lines.get_mut(1) {
                 // Modify the first non-empty line to add ZZZ
                 let sleep_indicator = Span::styled("  zzZ", Style::default().fg(Color::Cyan));
@@ -193,9 +204,14 @@ impl SpriteRenderer {
     /// # Arguments
     /// * `text` - The base text to modify
     /// * `area` - The rendering area
-    fn add_death_indicator<'a>(&self, text: &mut Text<'a>, area: Rect) {
-        // Add "X X" eyes or other death indicator
-        if area.width > 10 && area.height > 4 {
+    pub fn add_death_indicator<'a>(&self, text: &mut Text<'a>, area: Rect) {
+        // Check if sprite already contains death indicator
+        let already_has_death_indicator = text.lines.iter().any(|line| {
+            line.spans.iter().any(|span| span.content.contains("R.I.P") || span.content.contains("X"))
+        });
+
+        // Only add death indicator if not already present and area is large enough
+        if !already_has_death_indicator && area.width > 10 && area.height > 4 {
             // Add a "R.I.P." indicator below the sprite
             let rip_line = Line::from(vec![
                 Span::styled("R.I.P.", Style::default().fg(Color::Red))
@@ -209,9 +225,14 @@ impl SpriteRenderer {
     /// # Arguments
     /// * `text` - The base text to modify
     /// * `area` - The rendering area
-    fn add_sick_indicator<'a>(&self, text: &mut Text<'a>, area: Rect) {
-        // Add sickness indicator (like a thermometer or sick emoji)
-        if area.width > 10 && area.height > 2 {
+    pub fn add_sick_indicator<'a>(&self, text: &mut Text<'a>, area: Rect) {
+        // Check if sprite already contains sick indicator
+        let already_has_sick_indicator = text.lines.iter().any(|line| {
+            line.spans.iter().any(|span| span.content.contains("🤒") || span.content.contains("×") || span.content.contains("~"))
+        });
+
+        // Only add sick indicator if not already present and area is large enough
+        if !already_has_sick_indicator && area.width > 10 && area.height > 2 {
             if let Some(first_line) = text.lines.get_mut(0) {
                 let sick_indicator = Span::styled(" 🤒", Style::default().fg(Color::Yellow));
                 first_line.spans.push(sick_indicator);
@@ -226,7 +247,7 @@ impl SpriteRenderer {
     ///
     /// # Returns
     /// A Style for the border that reflects the pet's state
-    fn get_border_style_for_state(&self, state: PetState) -> Style {
+    pub fn get_border_style_for_state(&self, state: PetState) -> Style {
         match state {
             PetState::Happy => Style::default().fg(Color::Green),
             PetState::Sad => Style::default().fg(Color::Yellow),
@@ -243,7 +264,7 @@ impl SpriteRenderer {
     ///
     /// # Returns
     /// A Style for the sprite text that reflects the pet's state
-    fn get_text_style_for_state(&self, state: PetState) -> Style {
+    pub fn get_text_style_for_state(&self, state: PetState) -> Style {
         match state {
             PetState::Happy => Style::default().fg(Color::White),
             PetState::Sad => Style::default().fg(Color::Gray),
@@ -264,7 +285,7 @@ impl SpriteRenderer {
     ///
     /// # Returns
     /// A Text object with the properly centered sprite
-    fn center_sprite_in_area<'a>(&self, sprite: &'a str, area: Rect) -> Text<'a> {
+    pub fn center_sprite_in_area<'a>(&self, sprite: &'a str, area: Rect) -> Text<'a> {
         let sprite_lines: Vec<&str> = sprite.lines().collect();
         let sprite_height = sprite_lines.len() as u16;
 
@@ -375,6 +396,25 @@ pub fn get_sprite_content(pet: &Pet) -> &'static str {
     sprites::get_display_sprite(pet)
 }
 
+/// Get the sprite content for a pet with optional state effects
+///
+/// This function allows choosing between state-dependent sprites and
+/// base evolution sprites.
+///
+/// # Arguments
+/// * `pet` - The pet to get the sprite for
+/// * `use_state_effects` - Whether to use state-dependent sprites
+///
+/// # Returns
+/// The sprite content as a string
+pub fn get_sprite_content_with_effects(pet: &Pet, use_state_effects: bool) -> &'static str {
+    if use_state_effects {
+        sprites::get_display_sprite(pet)
+    } else {
+        sprites::get_sprite(pet.evolution_stage)
+    }
+}
+
 /// Get sprite information including content and dimensions
 ///
 /// # Arguments
@@ -383,7 +423,7 @@ pub fn get_sprite_content(pet: &Pet) -> &'static str {
 /// # Returns
 /// A SpriteInfo struct with content and dimensions
 pub fn get_sprite_info(pet: &Pet) -> sprites::SpriteInfo {
-    sprites::get_sprite_info(pet.evolution_stage)
+    sprites::get_sprite_info_for_pet(pet)
 }
 
 #[cfg(test)]

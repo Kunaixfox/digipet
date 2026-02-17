@@ -127,6 +127,290 @@ pub fn get_elder_sprite() -> &'static str {
     "#
 }
 
+/// Returns a sad version of the sprite for any evolution stage
+/// Features downturned expressions and dejected posture
+#[allow(dead_code)]
+pub fn get_sad_sprite(stage: EvolutionStage) -> &'static str {
+    match stage {
+        EvolutionStage::Egg => r#"
+    ╭─────╮
+   ╱       ╲
+  ╱   ◯ ◯   ╲
+ │           │
+ │     ◡     │
+ │           │
+  ╲         ╱
+   ╲_______╱
+    "#,
+        EvolutionStage::Baby => r#"
+      ∩───∩
+     (  ◉ ◉  )
+      ╲  ○  ╱
+       ╲___╱
+        │ │
+      ╭─┴─┴─╮
+      │ ~~~ │
+      ╰─────╯
+    "#,
+        EvolutionStage::Child => r#"
+     ∩─────∩
+    ╱  ● ●  ╲
+   │    ∩    │
+   │  ╲___╱  │
+   ╰─┐     ┌─╯
+     │ ╲ ╱ │
+     │  ∧  │
+     ╰─────╯
+    "#,
+        EvolutionStage::Teen => r#"
+      ╱╲   ╱╲
+     ╱  ╲_╱  ╲
+    │  ◔   ◔  │
+    │     ∩   │
+    │   ╱ ╲   │
+    ╰─┬─────┬─╯
+      │ ▓▓▓ │
+      │ ~~~ │
+      ╰─────╯
+    "#,
+        EvolutionStage::Adult => r#"
+    ╭───╲ ╱───╮
+   ╱    ╲╱    ╲
+  │   ●     ●   │
+  │      ∩      │
+  │   ╲_   _╱   │
+  ╰─┬─────────┬─╯
+    │ ████████ │
+    │   ~~~   │
+    ╰─────────╯
+    "#,
+        EvolutionStage::Elder => r#"
+   ╭─╴╲     ╱╶─╮
+  ╱    ╲___╱    ╲
+ │   ◐     ◑   │
+ │      ≈      │
+ │   ╲__ __╱   │
+ ╰─┬─────────┬─╯
+   │ ░░░░░░░ │
+   │  ∿~~~∿  │
+   ╰─────────╯
+    "#,
+    }
+}
+
+/// Returns a sick version of the sprite for any evolution stage
+/// Features tired/weak expressions and sickly appearance
+#[allow(dead_code)]
+pub fn get_sick_sprite(stage: EvolutionStage) -> &'static str {
+    match stage {
+        EvolutionStage::Egg => r#"
+    ╭─────╮
+   ╱       ╲
+  ╱   × ×   ╲
+ │           │
+ │     ~     │
+ │           │
+  ╲         ╱
+   ╲_______╱
+    "#,
+        EvolutionStage::Baby => r#"
+      ∩───∩
+     (  × ×  )
+      ╲  ○  ╱
+       ╲~_~╱
+        │ │
+      ╭─┴─┴─╮
+      │ ... │
+      ╰─────╯
+    "#,
+        EvolutionStage::Child => r#"
+     ∩─────∩
+    ╱  × ×  ╲
+   │    ~    │
+   │  ╲___╱  │
+   ╰─┐     ┌─╯
+     │ ╲ ╱ │
+     │ ... │
+     ╰─────╯
+    "#,
+        EvolutionStage::Teen => r#"
+      ╱╲   ╱╲
+     ╱  ╲_╱  ╲
+    │  ×   ×  │
+    │     ~   │
+    │   ╱~╲   │
+    ╰─┬─────┬─╯
+      │ ▓▓▓ │
+      │ ... │
+      ╰─────╯
+    "#,
+        EvolutionStage::Adult => r#"
+    ╭───╲ ╱───╮
+   ╱    ╲╱    ╲
+  │   ×     ×   │
+  │      ~      │
+  │   ╲__~__╱   │
+  ╰─┬─────────┬─╯
+    │ ████████ │
+    │   ...   │
+    ╰─────────╯
+    "#,
+        EvolutionStage::Elder => r#"
+   ╭─╴╲     ╱╶─╮
+  ╱    ╲___╱    ╲
+ │   ×     ×   │
+ │      ~      │
+ │   ╲__~__╱   │
+ ╰─┬─────────┬─╯
+   │ ░░░░░░░ │
+   │  ∿...∿  │
+   ╰─────────╯
+    "#,
+    }
+}
+
+/// Returns a sleeping version of the sprite for any evolution stage
+/// Features closed eyes and peaceful sleeping posture
+#[allow(dead_code)]
+pub fn get_sleeping_sprite(stage: EvolutionStage) -> &'static str {
+    match stage {
+        EvolutionStage::Egg => r#"
+    ╭─────╮
+   ╱       ╲
+  ╱   - -   ╲
+ │           │
+ │     ◠     │
+ │           │
+  ╲         ╱
+   ╲_______╱  zzZ
+    "#,
+        EvolutionStage::Baby => r#"
+      ∩───∩
+     (  - -  )
+      ╲  ○  ╱
+       ╲___╱
+        │ │
+      ╭─┴─┴─╮ zzZ
+      │     │
+      ╰─────╯
+    "#,
+        EvolutionStage::Child => r#"
+     ∩─────∩
+    ╱  - -  ╲
+   │    ᵕ    │
+   │  ╲___╱  │
+   ╰─┐     ┌─╯ zzZ
+     │ ╲ ╱ │
+     │  V  │
+     ╰─────╯
+    "#,
+        EvolutionStage::Teen => r#"
+      ╱╲   ╱╲
+     ╱  ╲_╱  ╲
+    │  -   -  │
+    │     ∩   │  zzZ
+    │   ╱─╲   │
+    ╰─┬─────┬─╯
+      │ ▓▓▓ │
+      │     │
+      ╰─────╯
+    "#,
+        EvolutionStage::Adult => r#"
+    ╭───╲ ╱───╮
+   ╱    ╲╱    ╲
+  │   -     -   │
+  │      ∩      │ zzZ
+  │   ╲_____╱   │
+  ╰─┬─────────┬─╯
+    │ ████████ │
+    │         │
+    ╰─────────╯
+    "#,
+        EvolutionStage::Elder => r#"
+   ╭─╴╲     ╱╶─╮
+  ╱    ╲___╱    ╲
+ │   -     -   │
+ │      ≈      │ zzZ
+ │   ╲_____╱   │
+ ╰─┬─────────┬─╯
+   │ ░░░░░░░ │
+   │ ∿∿∿∿∿∿∿ │
+   ╰─────────╯
+    "#,
+    }
+}
+
+/// Returns a dead version of the sprite for any evolution stage
+/// Features X eyes and lifeless appearance
+#[allow(dead_code)]
+pub fn get_dead_sprite(stage: EvolutionStage) -> &'static str {
+    match stage {
+        EvolutionStage::Egg => r#"
+    ╭─────╮
+   ╱       ╲
+  ╱   X X   ╲
+ │           │
+ │     _     │
+ │           │
+  ╲         ╱
+   ╲_______╱
+    "#,
+        EvolutionStage::Baby => r#"
+      ∩───∩
+     (  X X  )
+      ╲  ○  ╱
+       ╲___╱
+        │ │
+      ╭─┴─┴─╮
+      │ R.I.P │
+      ╰─────╯
+    "#,
+        EvolutionStage::Child => r#"
+     ∩─────∩
+    ╱  X X  ╲
+   │    _    │
+   │  ╲___╱  │
+   ╰─┐     ┌─╯
+     │ ╲ ╱ │
+     │R.I.P│
+     ╰─────╯
+    "#,
+        EvolutionStage::Teen => r#"
+      ╱╲   ╱╲
+     ╱  ╲_╱  ╲
+    │  X   X  │
+    │     _   │
+    │   ╱─╲   │
+    ╰─┬─────┬─╯
+      │ ▓▓▓ │
+      │R.I.P│
+      ╰─────╯
+    "#,
+        EvolutionStage::Adult => r#"
+    ╭───╲ ╱───╮
+   ╱    ╲╱    ╲
+  │   X     X   │
+  │      _      │
+  │   ╲_____╱   │
+  ╰─┬─────────┬─╯
+    │ ████████ │
+    │  R.I.P.  │
+    ╰─────────╯
+    "#,
+        EvolutionStage::Elder => r#"
+   ╭─╴╲     ╱╶─╮
+  ╱    ╲___╱    ╲
+ │   X     X   │
+ │      _      │
+ │   ╲_____╱   │
+ ╰─┬─────────┬─╯
+   │ ░░░░░░░ │
+   │  R.I.P.  │
+   ╰─────────╯
+    "#,
+    }
+}
+
 /// Returns the width (in characters) of the sprite for layout purposes
 /// All sprites are designed to have consistent width for display alignment
 #[allow(dead_code)]
@@ -141,14 +425,18 @@ pub fn get_sprite_height() -> usize {
     9 // All sprites are designed to be 9 lines tall (including empty lines)
 }
 
-/// Returns a sprite with a specific pet state overlay (for future use)
-/// This function is prepared for when we need to show different expressions
-/// based on pet state (Happy, Sad, Sick, Sleeping, Dead)
+/// Returns a sprite with a specific pet state variant
+/// This function returns different sprite expressions based on the pet's current state
+/// while maintaining the evolution stage's base design
 #[allow(dead_code)]
-pub fn get_sprite_with_state(stage: EvolutionStage, _state: crate::pet::PetState) -> &'static str {
-    // For now, just return the base sprite
-    // Future implementation could overlay different expressions
-    get_sprite(stage)
+pub fn get_sprite_with_state(stage: EvolutionStage, state: crate::pet::PetState) -> &'static str {
+    match state {
+        crate::pet::PetState::Happy => get_sprite(stage),  // Use base sprite for happy state
+        crate::pet::PetState::Sad => get_sad_sprite(stage),
+        crate::pet::PetState::Sick => get_sick_sprite(stage),
+        crate::pet::PetState::Sleeping => get_sleeping_sprite(stage),
+        crate::pet::PetState::Dead => get_dead_sprite(stage),
+    }
 }
 
 /// Returns the sprite that should be displayed for a pet's current state
@@ -168,6 +456,18 @@ pub fn get_sprite_info(stage: EvolutionStage) -> SpriteInfo {
         width: get_sprite_width(),
         height: get_sprite_height(),
         stage,
+    }
+}
+
+/// Returns sprite information for a pet considering both evolution stage and current state
+/// This provides the actual sprite content that would be displayed for the pet
+#[allow(dead_code)]
+pub fn get_sprite_info_for_pet(pet: &crate::pet::Pet) -> SpriteInfo {
+    SpriteInfo {
+        content: get_display_sprite(pet),
+        width: get_sprite_width(),
+        height: get_sprite_height(),
+        stage: pet.evolution_stage,
     }
 }
 
@@ -301,9 +601,15 @@ mod tests {
                 assert!(!sprite.is_empty(),
                        "Sprite for {:?} with state {:?} should not be empty", stage, state);
 
-                // For now, should return the same as the base sprite
-                assert_eq!(sprite, get_sprite(*stage),
-                          "Sprite with state should match base sprite (for now)");
+                // Happy state should match base sprite
+                if *state == crate::pet::PetState::Happy {
+                    assert_eq!(sprite, get_sprite(*stage),
+                              "Happy state sprite should match base sprite for {:?}", stage);
+                } else {
+                    // Other states should have different sprites
+                    assert_ne!(sprite, get_sprite(*stage),
+                              "State {:?} sprite should be different from base sprite for {:?}", state, stage);
+                }
             }
         }
     }
@@ -528,6 +834,240 @@ mod tests {
         for (stage, sprite) in all_sprites {
             assert_eq!(sprite, get_sprite(stage),
                       "Sprite in get_all_sprites should match get_sprite for {:?}", stage);
+        }
+    }
+
+    // QA Tests for Task 69 Acceptance Criteria
+    #[test]
+    fn test_task_69_acceptance_criteria_state_dependent_sprite_display() {
+        // **Task 69 Acceptance Criteria Test**
+        // Test: "Pet sprite changes based on current PetState (Happy, Sad, Sick, Sleeping, Dead)"
+
+        use crate::pet::{Pet, PetState};
+
+        let stages = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for stage in stages {
+            let mut pet = Pet::new();
+            pet.evolution_stage = stage;
+
+            // Test Happy state (should use base sprite)
+            pet.happiness = 80;
+            pet.health = 80;
+            pet.hunger = 80;
+            pet.energy = 80;
+            pet.cleanliness = 80;
+            pet.is_sleeping = false;
+            let happy_sprite = get_display_sprite(&pet);
+            assert_eq!(happy_sprite, get_sprite(stage),
+                      "Happy state should use base sprite for {:?} stage", stage);
+
+            // Test Sad state
+            pet.happiness = 20;
+            pet.health = 50;
+            let sad_sprite = get_display_sprite(&pet);
+            assert_ne!(sad_sprite, happy_sprite,
+                      "Sad sprite should be different from happy sprite for {:?} stage", stage);
+            assert_eq!(sad_sprite, get_sad_sprite(stage),
+                      "Sad state should use sad sprite for {:?} stage", stage);
+
+            // Test Sick state
+            pet.health = 15;
+            pet.happiness = 30;
+            let sick_sprite = get_display_sprite(&pet);
+            assert_ne!(sick_sprite, happy_sprite,
+                      "Sick sprite should be different from happy sprite for {:?} stage", stage);
+            assert_ne!(sick_sprite, sad_sprite,
+                      "Sick sprite should be different from sad sprite for {:?} stage", stage);
+            assert_eq!(sick_sprite, get_sick_sprite(stage),
+                      "Sick state should use sick sprite for {:?} stage", stage);
+
+            // Test Sleeping state
+            pet.health = 80;
+            pet.happiness = 80;
+            pet.is_sleeping = true;
+            let sleeping_sprite = get_display_sprite(&pet);
+            assert_ne!(sleeping_sprite, happy_sprite,
+                      "Sleeping sprite should be different from happy sprite for {:?} stage", stage);
+            assert_ne!(sleeping_sprite, sad_sprite,
+                      "Sleeping sprite should be different from sad sprite for {:?} stage", stage);
+            assert_ne!(sleeping_sprite, sick_sprite,
+                      "Sleeping sprite should be different from sick sprite for {:?} stage", stage);
+            assert_eq!(sleeping_sprite, get_sleeping_sprite(stage),
+                      "Sleeping state should use sleeping sprite for {:?} stage", stage);
+
+            // Test Dead state
+            pet.health = 0;
+            pet.is_sleeping = false;
+            let dead_sprite = get_display_sprite(&pet);
+            assert_ne!(dead_sprite, happy_sprite,
+                      "Dead sprite should be different from happy sprite for {:?} stage", stage);
+            assert_ne!(dead_sprite, sad_sprite,
+                      "Dead sprite should be different from sad sprite for {:?} stage", stage);
+            assert_ne!(dead_sprite, sick_sprite,
+                      "Dead sprite should be different from sick sprite for {:?} stage", stage);
+            assert_ne!(dead_sprite, sleeping_sprite,
+                      "Dead sprite should be different from sleeping sprite for {:?} stage", stage);
+            assert_eq!(dead_sprite, get_dead_sprite(stage),
+                      "Dead state should use dead sprite for {:?} stage", stage);
+        }
+    }
+
+    #[test]
+    fn test_task_69_state_sprites_visual_characteristics() {
+        // Test that state sprites have the expected visual characteristics
+        let stages = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for stage in stages {
+            // Test sad sprites contain downturned elements
+            let sad_sprite = get_sad_sprite(stage);
+            assert!(sad_sprite.contains("∩") || sad_sprite.contains("◡") || sad_sprite.contains("∧") || sad_sprite.contains("~"),
+                   "Sad sprite for {:?} should contain downturned/sad elements", stage);
+
+            // Test sick sprites contain sick indicators
+            let sick_sprite = get_sick_sprite(stage);
+            assert!(sick_sprite.contains("×") || sick_sprite.contains("X") || sick_sprite.contains("...") || sick_sprite.contains("~"),
+                   "Sick sprite for {:?} should contain sick indicators", stage);
+
+            // Test sleeping sprites contain sleep indicators
+            let sleeping_sprite = get_sleeping_sprite(stage);
+            assert!(sleeping_sprite.contains("zzZ") || sleeping_sprite.contains("-"),
+                   "Sleeping sprite for {:?} should contain sleep indicators", stage);
+
+            // Test dead sprites contain death indicators
+            let dead_sprite = get_dead_sprite(stage);
+            assert!(dead_sprite.contains("X") || dead_sprite.contains("R.I.P") || dead_sprite.contains("_"),
+                   "Dead sprite for {:?} should contain death indicators", stage);
+
+            // All state sprites should still be multi-line ASCII art
+            for (state_name, sprite) in vec![
+                ("sad", sad_sprite),
+                ("sick", sick_sprite),
+                ("sleeping", sleeping_sprite),
+                ("dead", dead_sprite),
+            ] {
+                assert!(!sprite.is_empty(),
+                       "{} sprite for {:?} should not be empty", state_name, stage);
+                assert!(sprite.contains('\n'),
+                       "{} sprite for {:?} should be multi-line", state_name, stage);
+                assert!(sprite.lines().count() >= 5,
+                       "{} sprite for {:?} should have multiple lines", state_name, stage);
+            }
+        }
+    }
+
+    #[test]
+    fn test_task_69_sprite_consistency() {
+        // Test that sprites maintain consistent dimensions across states
+        let stages = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for stage in stages {
+            let base_sprite = get_sprite(stage);
+            let sad_sprite = get_sad_sprite(stage);
+            let sick_sprite = get_sick_sprite(stage);
+            let sleeping_sprite = get_sleeping_sprite(stage);
+            let dead_sprite = get_dead_sprite(stage);
+
+            let base_lines = base_sprite.lines().count();
+
+            // All state sprites should have similar line counts (within 1-2 lines)
+            let sad_lines = sad_sprite.lines().count();
+            let sick_lines = sick_sprite.lines().count();
+            let sleeping_lines = sleeping_sprite.lines().count();
+            let dead_lines = dead_sprite.lines().count();
+
+            assert!((sad_lines as i32 - base_lines as i32).abs() <= 2,
+                   "Sad sprite line count ({}) should be similar to base sprite line count ({}) for {:?}",
+                   sad_lines, base_lines, stage);
+            assert!((sick_lines as i32 - base_lines as i32).abs() <= 2,
+                   "Sick sprite line count ({}) should be similar to base sprite line count ({}) for {:?}",
+                   sick_lines, base_lines, stage);
+            assert!((sleeping_lines as i32 - base_lines as i32).abs() <= 2,
+                   "Sleeping sprite line count ({}) should be similar to base sprite line count ({}) for {:?}",
+                   sleeping_lines, base_lines, stage);
+            assert!((dead_lines as i32 - base_lines as i32).abs() <= 2,
+                   "Dead sprite line count ({}) should be similar to base sprite line count ({}) for {:?}",
+                   dead_lines, base_lines, stage);
+        }
+    }
+
+    #[test]
+    fn test_task_69_integration_with_pet_system() {
+        // Test integration with actual Pet state calculation
+        use crate::pet::Pet;
+
+        let stages = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for stage in stages {
+            let mut pet = Pet::new();
+            pet.evolution_stage = stage;
+
+            // Test that different pet stat configurations lead to different sprites
+            let mut sprites_seen = std::collections::HashSet::new();
+
+            // Happy pet
+            pet.happiness = 90;
+            pet.health = 90;
+            pet.hunger = 90;
+            pet.energy = 90;
+            pet.cleanliness = 90;
+            pet.is_sleeping = false;
+            sprites_seen.insert(get_display_sprite(&pet));
+
+            // Sad pet
+            pet.happiness = 20;
+            pet.health = 50;
+            sprites_seen.insert(get_display_sprite(&pet));
+
+            // Sick pet
+            pet.health = 10;
+            pet.happiness = 30;
+            pet.cleanliness = 20;
+            sprites_seen.insert(get_display_sprite(&pet));
+
+            // Sleeping pet
+            pet.health = 80;
+            pet.happiness = 80;
+            pet.is_sleeping = true;
+            sprites_seen.insert(get_display_sprite(&pet));
+
+            // Dead pet
+            pet.health = 0;
+            pet.is_sleeping = false;
+            sprites_seen.insert(get_display_sprite(&pet));
+
+            // Should have seen multiple different sprites (at least 4 different states)
+            assert!(sprites_seen.len() >= 4,
+                   "Should see multiple different sprites for different pet states for {:?} stage, saw: {}",
+                   stage, sprites_seen.len());
         }
     }
 }
