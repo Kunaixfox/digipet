@@ -173,6 +173,89 @@ pub fn can_evolve(pet: &crate::pet::Pet) -> bool {
     age_met && points_met && happiness_met && health_met
 }
 
+/// Evolution result indicating what happened during evolution attempt
+#[derive(Debug, PartialEq, Eq)]
+pub enum EvolutionResult {
+    /// Pet successfully evolved to the specified stage
+    Evolved(EvolutionStage),
+    /// Pet cannot evolve because it's already at the final stage
+    AlreadyFinalStage,
+    /// Pet cannot evolve because it doesn't meet the requirements
+    RequirementsNotMet,
+    /// Pet cannot evolve because it's dead
+    PetDead,
+}
+
+/// Attempts to evolve a pet to the next evolution stage if requirements are met
+///
+/// This function handles the core evolution progression logic:
+/// - Checks if evolution is possible using can_evolve()
+/// - Updates the pet's evolution_stage to the next stage if eligible
+/// - Returns result indicating what happened
+///
+/// # Arguments
+/// * `pet` - Mutable reference to the pet to attempt to evolve
+///
+/// # Returns
+/// * `EvolutionResult` - The result of the evolution attempt
+#[allow(dead_code)]
+pub fn evolve_pet(pet: &mut crate::pet::Pet) -> EvolutionResult {
+    // Check if pet can evolve
+    if pet.calculate_state() == crate::pet::PetState::Dead {
+        return EvolutionResult::PetDead;
+    }
+
+    // Check if already at final stage
+    if pet.evolution_stage.is_final_stage() {
+        return EvolutionResult::AlreadyFinalStage;
+    }
+
+    // Check if requirements are met
+    if !can_evolve(pet) {
+        return EvolutionResult::RequirementsNotMet;
+    }
+
+    // Get the next stage and evolve
+    if let Some(next_stage) = pet.evolution_stage.next_stage() {
+        pet.evolution_stage = next_stage;
+        EvolutionResult::Evolved(next_stage)
+    } else {
+        // This shouldn't happen due to final stage check above, but handle safely
+        EvolutionResult::AlreadyFinalStage
+    }
+}
+
+/// Attempts to automatically evolve a pet through multiple stages if eligible
+///
+/// This function repeatedly attempts evolution until the pet can no longer evolve.
+/// This handles cases where a pet might meet requirements for multiple evolutions
+/// at once (e.g., after being offline for a long time).
+///
+/// # Arguments
+/// * `pet` - Mutable reference to the pet to attempt to evolve
+///
+/// # Returns
+/// * `Vec<EvolutionResult>` - Vector of all successful evolution results that occurred
+#[allow(dead_code)]
+pub fn auto_evolve_pet(pet: &mut crate::pet::Pet) -> Vec<EvolutionResult> {
+    let mut results = Vec::new();
+
+    // Keep trying to evolve until we can't anymore
+    loop {
+        let result = evolve_pet(pet);
+
+        // If evolution was successful, record it and try again
+        if let EvolutionResult::Evolved(_) = result {
+            results.push(result);
+        } else {
+            // If evolution failed for any reason, stop (don't record the failure)
+            break;
+        }
+    }
+
+    results
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -531,5 +614,217 @@ mod tests {
 
             prev_req = Some(req);
         }
+    }
+
+    // Tests for evolution progression logic
+    #[test]
+    fn test_evolve_pet_successful_evolution() {
+        let mut pet = create_test_pet_with_evolution(
+            25, 25, 50, 50, 50,
+            EvolutionStage::Egg,
+            2.0, // Meets age requirement
+            5,   // Meets evolution points requirement
+        );
+
+        let result = super::evolve_pet(&mut pet);
+
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Baby));
+        assert_eq!(pet.evolution_stage, EvolutionStage::Baby);
+    }
+
+    #[test]
+    fn test_evolve_pet_requirements_not_met() {
+        let mut pet = create_test_pet_with_evolution(
+            15, // Happiness too low
+            25, 50, 50, 50,
+            EvolutionStage::Egg,
+            2.0,
+            5,
+        );
+
+        let result = super::evolve_pet(&mut pet);
+
+        assert_eq!(result, EvolutionResult::RequirementsNotMet);
+        assert_eq!(pet.evolution_stage, EvolutionStage::Egg); // Should remain unchanged
+    }
+
+    #[test]
+    fn test_evolve_pet_already_final_stage() {
+        let mut pet = create_test_pet_with_evolution(
+            100, 100, 50, 50, 50,
+            EvolutionStage::Elder,
+            1000.0,
+            1000,
+        );
+
+        let result = super::evolve_pet(&mut pet);
+
+        assert_eq!(result, EvolutionResult::AlreadyFinalStage);
+        assert_eq!(pet.evolution_stage, EvolutionStage::Elder); // Should remain unchanged
+    }
+
+    #[test]
+    fn test_evolve_pet_dead() {
+        let mut pet = create_test_pet_with_evolution(
+            50, 0, // Health = 0 means dead
+            50, 50, 50,
+            EvolutionStage::Child,
+            30.0,
+            100,
+        );
+
+        let result = super::evolve_pet(&mut pet);
+
+        assert_eq!(result, EvolutionResult::PetDead);
+        assert_eq!(pet.evolution_stage, EvolutionStage::Child); // Should remain unchanged
+    }
+
+    #[test]
+    fn test_evolve_pet_through_multiple_stages() {
+        let mut pet = create_test_pet_with_evolution(
+            75, 75, 50, 50, 50,
+            EvolutionStage::Baby,
+            8.0, // Meets Baby -> Child age requirement
+            15,  // Meets Baby -> Child evolution points requirement
+        );
+
+        // First evolution: Baby -> Child
+        let result1 = super::evolve_pet(&mut pet);
+        assert_eq!(result1, EvolutionResult::Evolved(EvolutionStage::Child));
+        assert_eq!(pet.evolution_stage, EvolutionStage::Child);
+
+        // Try to evolve again (should fail - not enough time since birth)
+        let result2 = super::evolve_pet(&mut pet);
+        assert_eq!(result2, EvolutionResult::RequirementsNotMet);
+        assert_eq!(pet.evolution_stage, EvolutionStage::Child);
+    }
+
+    #[test]
+    fn test_auto_evolve_pet_single_evolution() {
+        let mut pet = create_test_pet_with_evolution(
+            25, 25, 50, 50, 50,
+            EvolutionStage::Egg,
+            2.0,
+            5,
+        );
+
+        let results = super::auto_evolve_pet(&mut pet);
+
+        assert_eq!(results.len(), 1); // One successful evolution
+        assert_eq!(results[0], EvolutionResult::Evolved(EvolutionStage::Baby));
+        assert_eq!(pet.evolution_stage, EvolutionStage::Baby);
+    }
+
+    #[test]
+    fn test_auto_evolve_pet_multiple_evolutions() {
+        let mut pet = create_test_pet_with_evolution(
+            80, 80, 50, 50, 50,
+            EvolutionStage::Egg,
+            25.0, // Age allows Egg->Baby->Child->Teen (since 25 > 24 hours child requirement)
+            100,  // Points allow Egg->Baby->Child->Teen (since 100 > 50 points child requirement)
+        );
+
+        let results = super::auto_evolve_pet(&mut pet);
+
+        // Should evolve Egg->Baby->Child->Teen (3 evolutions)
+        // because pet meets all graduation requirements for each stage
+        assert_eq!(results.len(), 3);
+        assert_eq!(results[0], EvolutionResult::Evolved(EvolutionStage::Baby));
+        assert_eq!(results[1], EvolutionResult::Evolved(EvolutionStage::Child));
+        assert_eq!(results[2], EvolutionResult::Evolved(EvolutionStage::Teen));
+        assert_eq!(pet.evolution_stage, EvolutionStage::Teen);
+    }
+
+    #[test]
+    fn test_auto_evolve_pet_already_final_stage() {
+        let mut pet = create_test_pet_with_evolution(
+            100, 100, 50, 50, 50,
+            EvolutionStage::Elder,
+            1000.0,
+            1000,
+        );
+
+        let results = super::auto_evolve_pet(&mut pet);
+
+        assert_eq!(results.len(), 0); // No evolutions occurred
+        assert_eq!(pet.evolution_stage, EvolutionStage::Elder);
+    }
+
+    #[test]
+    fn test_auto_evolve_pet_dead() {
+        let mut pet = create_test_pet_with_evolution(
+            50, 0, // Dead
+            50, 50, 50,
+            EvolutionStage::Child,
+            30.0,
+            100,
+        );
+
+        let results = super::auto_evolve_pet(&mut pet);
+
+        assert_eq!(results.len(), 0); // No evolutions occurred
+        assert_eq!(pet.evolution_stage, EvolutionStage::Child);
+    }
+
+    #[test]
+    fn test_auto_evolve_pet_extensive_progression() {
+        // Create a pet that can evolve all the way to Elder
+        let mut pet = create_test_pet_with_evolution(
+            80, 80, 50, 50, 50,
+            EvolutionStage::Egg,
+            200.0, // Age > 168 hours (Adult requirement) - meets all graduation requirements
+            400,   // Points > 300 (Adult requirement) - meets all graduation requirements
+        );
+
+        let results = super::auto_evolve_pet(&mut pet);
+
+        // Should evolve through: Egg->Baby->Child->Teen->Adult->Elder (all the way to final stage)
+        assert_eq!(results.len(), 5);
+        assert_eq!(results[0], EvolutionResult::Evolved(EvolutionStage::Baby));
+        assert_eq!(results[1], EvolutionResult::Evolved(EvolutionStage::Child));
+        assert_eq!(results[2], EvolutionResult::Evolved(EvolutionStage::Teen));
+        assert_eq!(results[3], EvolutionResult::Evolved(EvolutionStage::Adult));
+        assert_eq!(results[4], EvolutionResult::Evolved(EvolutionStage::Elder));
+        assert_eq!(pet.evolution_stage, EvolutionStage::Elder);
+    }
+
+    #[test]
+    fn test_evolution_result_equality() {
+        assert_eq!(EvolutionResult::Evolved(EvolutionStage::Baby), EvolutionResult::Evolved(EvolutionStage::Baby));
+        assert_ne!(EvolutionResult::Evolved(EvolutionStage::Baby), EvolutionResult::Evolved(EvolutionStage::Child));
+        assert_eq!(EvolutionResult::AlreadyFinalStage, EvolutionResult::AlreadyFinalStage);
+        assert_eq!(EvolutionResult::RequirementsNotMet, EvolutionResult::RequirementsNotMet);
+        assert_eq!(EvolutionResult::PetDead, EvolutionResult::PetDead);
+    }
+
+    #[test]
+    fn test_evolution_preserves_other_pet_data() {
+        let mut pet = create_test_pet_with_evolution(
+            25, 25, 42, 73, 88, // Specific stat values
+            EvolutionStage::Egg,
+            2.0,
+            5,
+        );
+
+        let original_birth_time = pet.birth_time;
+        let original_last_updated = pet.last_updated;
+        let original_evolution_points = pet.evolution_points;
+
+        let result = super::evolve_pet(&mut pet);
+
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Baby));
+
+        // Evolution stage should change
+        assert_eq!(pet.evolution_stage, EvolutionStage::Baby);
+
+        // All other data should remain unchanged
+        assert_eq!(pet.happiness, 25);
+        assert_eq!(pet.health, 25);
+        assert_eq!(pet.hunger, 42);
+        assert_eq!(pet.energy, 73);
+        assert_eq!(pet.cleanliness, 88);
+        assert_eq!(pet.birth_time, original_birth_time);
+        assert_eq!(pet.last_updated, original_last_updated);
+        assert_eq!(pet.evolution_points, original_evolution_points);
     }
 }
