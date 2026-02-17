@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["actions","evolution","input","pet","pet_actions","save","sprites","terminal","ui"]};

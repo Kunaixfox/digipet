@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["get_adult_sprite","get_all_sprites","get_baby_sprite","get_child_sprite","get_display_sprite","get_egg_sprite","get_elder_sprite","get_sprite","get_sprite_height","get_sprite_info","get_sprite_width","get_sprite_with_state","get_teen_sprite"],"struct":["SpriteInfo"]};

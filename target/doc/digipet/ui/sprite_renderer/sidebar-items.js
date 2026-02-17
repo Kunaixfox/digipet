@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["get_sprite_content","get_sprite_info","render_pet_sprite"],"struct":["SpriteRenderer"]};

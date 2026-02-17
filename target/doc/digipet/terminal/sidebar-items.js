@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["cleanup_terminal","cleanup_tui","create_terminal","disable_terminal_raw_mode","enable_terminal_raw_mode","enter_alternate_screen","has_event","init_tui","is_quit_key","leave_alternate_screen","read_key_event","setup_terminal"]};
