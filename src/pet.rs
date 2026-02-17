@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 use crate::evolution::EvolutionStage;
+use crate::actions::{ActionCooldowns, PlayerAction, ActionValidationResult, DetailedActionResult, ActionInfo, ActionCooldownConfig, validate_action, get_action_info, get_all_action_info, execute_feed_action, execute_play_action, execute_train_action, execute_clean_action, execute_sleep_action, execute_feed_action_detailed, execute_play_action_detailed, execute_train_action_detailed, execute_clean_action_detailed, execute_sleep_action_detailed};
 
 /// Pet struct representing a virtual pet with basic stats
 ///
@@ -34,6 +35,8 @@ pub struct Pet {
     pub is_sleeping: bool,
     /// When the pet started sleeping (None if not sleeping)
     pub sleep_start_time: Option<DateTime<Utc>>,
+    /// Action cooldown timers to prevent spamming actions
+    pub action_cooldowns: ActionCooldowns,
 }
 
 impl Default for Pet {
@@ -62,6 +65,7 @@ impl Pet {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         }
     }
 
@@ -365,6 +369,165 @@ impl Pet {
         let hours_elapsed = self.hours_since_last_update();
         self.update(hours_elapsed)
     }
+
+    /// Executes a player action on the pet using the default cooldown configuration
+    ///
+    /// This is a convenience method that uses the pet's integrated action cooldown system
+    /// to execute actions. It validates the action, checks cooldowns, executes the action
+    /// if valid, and updates cooldown timers automatically.
+    ///
+    /// # Arguments
+    /// * `action` - The PlayerAction to execute (Feed, Play, Train, Clean, Sleep)
+    ///
+    /// # Returns
+    /// * `Result<(), String>` - Ok(()) if action executed successfully, Err with message if failed
+    #[allow(dead_code)]
+    pub fn execute_action(&mut self, action: PlayerAction) -> Result<(), String> {
+        // Use a temporary variable to avoid borrowing issues
+        let result = match action {
+            PlayerAction::Feed => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_feed_action(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Play => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_play_action(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Train => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_train_action(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Clean => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_clean_action(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Sleep => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_sleep_action(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+        };
+        result
+    }
+
+    /// Executes a player action on the pet with detailed result information
+    ///
+    /// This method provides detailed feedback about the action execution, including
+    /// specific stat changes, success/failure status, and descriptive messages.
+    ///
+    /// # Arguments
+    /// * `action` - The PlayerAction to execute (Feed, Play, Train, Clean, Sleep)
+    ///
+    /// # Returns
+    /// * `DetailedActionResult` - Detailed result with stat changes and status information
+    #[allow(dead_code)]
+    pub fn execute_action_detailed(&mut self, action: PlayerAction) -> DetailedActionResult {
+        // Use std::mem::take to temporarily move cooldowns out of self
+        let result = match action {
+            PlayerAction::Feed => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_feed_action_detailed(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Play => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_play_action_detailed(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Train => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_train_action_detailed(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Clean => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_clean_action_detailed(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+            PlayerAction::Sleep => {
+                let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
+                let result = execute_sleep_action_detailed(self, &mut cooldowns);
+                self.action_cooldowns = cooldowns;
+                result
+            },
+        };
+        result
+    }
+
+    /// Validates whether a specific action can be performed on the pet
+    ///
+    /// Checks if the action is valid based on the pet's current state, stats, and conditions.
+    /// Does not check cooldowns - use can_execute_action() to include cooldown validation.
+    ///
+    /// # Arguments
+    /// * `action` - The PlayerAction to validate
+    ///
+    /// # Returns
+    /// * `ActionValidationResult` - Valid or Invalid with error message
+    #[allow(dead_code)]
+    pub fn validate_action(&self, action: PlayerAction) -> ActionValidationResult {
+        validate_action(action, self)
+    }
+
+    /// Checks if a specific action can be executed (includes cooldown validation)
+    ///
+    /// Combines action validation with cooldown checking to determine if an action
+    /// can be executed right now.
+    ///
+    /// # Arguments
+    /// * `action` - The PlayerAction to check
+    ///
+    /// # Returns
+    /// * `bool` - true if action can be executed, false otherwise
+    #[allow(dead_code)]
+    pub fn can_execute_action(&self, action: PlayerAction) -> bool {
+        let config = ActionCooldownConfig::default();
+        self.validate_action(action).is_valid() &&
+        !self.action_cooldowns.is_on_cooldown(action, config.get_cooldown_minutes(action))
+    }
+
+    /// Gets comprehensive information about a specific action's availability and status
+    ///
+    /// Provides detailed information about an action including validation status,
+    /// cooldown information, and descriptive text.
+    ///
+    /// # Arguments
+    /// * `action` - The PlayerAction to get information about
+    ///
+    /// # Returns
+    /// * `ActionInfo` - Comprehensive action information structure
+    #[allow(dead_code)]
+    pub fn get_action_info(&self, action: PlayerAction) -> ActionInfo {
+        let config = ActionCooldownConfig::default();
+        get_action_info(action, self, &self.action_cooldowns, &config)
+    }
+
+    /// Gets comprehensive information about all available actions
+    ///
+    /// Returns a vector of ActionInfo for all player actions, providing a complete
+    /// overview of what actions are available and their current status.
+    ///
+    /// # Returns
+    /// * `Vec<ActionInfo>` - Information about all player actions
+    #[allow(dead_code)]
+    pub fn get_all_action_info(&self) -> Vec<ActionInfo> {
+        let config = ActionCooldownConfig::default();
+        get_all_action_info(self, &self.action_cooldowns, &config)
+    }
+
 }
 
 /// Represents the different emotional and physical states a pet can be in
@@ -403,6 +566,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         }
     }
 
@@ -1070,6 +1234,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1091,6 +1256,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1112,6 +1278,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1157,6 +1324,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         assert_eq!(pet.calculate_state(), PetState::Happy);
@@ -1184,6 +1352,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
         assert_ne!(pet_not_sad.calculate_state(), PetState::Sad);
 
@@ -1201,6 +1370,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
         assert_ne!(pet_one_critical.calculate_state(), PetState::Sick);
     }
@@ -1364,6 +1534,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         let updated_state = pet.update(0.5); // Small decay
@@ -1431,6 +1602,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         // Even with perfect other stats, dead should take priority
@@ -1664,6 +1836,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
         assert_eq!(pet_two_critical.calculate_state(), PetState::Sick);
 
@@ -1721,6 +1894,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
 
         // Check initial state - let's see what it actually is
@@ -1791,6 +1965,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
         // Sick should take priority over Sad
         assert_eq!(pet_sick_sad_boundary.calculate_state(), PetState::Sick);
@@ -1809,6 +1984,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
         assert_eq!(pet_barely_happy.calculate_state(), PetState::Happy);
 
@@ -1826,6 +2002,7 @@ mod tests {
             evolution_points: 0,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: ActionCooldowns::default(),
         };
         assert_eq!(pet_sad_multi_low.calculate_state(), PetState::Sad);
     }
@@ -1996,6 +2173,145 @@ mod tests {
         let diff2 = now.signed_duration_since(pet2.last_updated).num_milliseconds().abs();
         assert!(diff1 < 1000, "Pet1 timestamp should be current");
         assert!(diff2 < 1000, "Pet2 timestamp should be current");
+    }
+
+    #[test]
+    fn test_pet_action_integration_execute_action() {
+        let mut pet = Pet::new();
+        pet.hunger = 60; // Not full, so feed should work
+
+        // Execute a feed action through the pet's integrated interface
+        let result = pet.execute_action(PlayerAction::Feed);
+        assert!(result.is_ok(), "Feed action should succeed: {:?}", result);
+
+        // Hunger should have decreased
+        assert!(pet.hunger < 60, "Hunger should decrease after feeding");
+
+        // Cooldown should be set
+        assert!(pet.action_cooldowns.last_feed.is_some(), "Feed cooldown should be set");
+    }
+
+    #[test]
+    fn test_pet_action_integration_execute_action_detailed() {
+        let mut pet = Pet::new();
+        pet.hunger = 70; // Not full, so feed should work
+
+        // Execute a feed action through the pet's integrated interface with detailed results
+        let result = pet.execute_action_detailed(PlayerAction::Feed);
+
+        match result {
+            crate::actions::DetailedActionResult::Success { stat_changes, message } => {
+                assert!(stat_changes.hunger_change < 0, "Hunger change should be negative (decreased): {}", stat_changes.hunger_change);
+                assert!(message.to_lowercase().contains("fed"), "Message should mention feeding: {}", message);
+            },
+            crate::actions::DetailedActionResult::Failed { message } => {
+                panic!("Feed action should succeed but got failure: {}", message);
+            },
+        }
+
+        // Cooldown should be set
+        assert!(pet.action_cooldowns.last_feed.is_some(), "Feed cooldown should be set");
+    }
+
+    #[test]
+    fn test_pet_action_integration_validation() {
+        let mut pet = Pet::new();
+
+        // Test validation for a valid action
+        pet.hunger = 70; // Not full, should be valid
+        let validation = pet.validate_action(PlayerAction::Feed);
+        assert!(validation.is_valid(), "Feed should be valid when not full");
+
+        // Test validation for invalid action
+        pet.hunger = 100; // Full, should be invalid
+        let validation = pet.validate_action(PlayerAction::Feed);
+        assert!(!validation.is_valid(), "Feed should be invalid when full");
+        assert!(validation.error_message().is_some(), "Invalid action should have error message");
+    }
+
+    #[test]
+    fn test_pet_action_integration_can_execute_action() {
+        let mut pet = Pet::new();
+
+        // Test with valid action
+        pet.hunger = 70; // Not full
+        assert!(pet.can_execute_action(PlayerAction::Feed), "Should be able to execute feed when not full");
+
+        // Execute the action to trigger cooldown
+        let _ = pet.execute_action(PlayerAction::Feed);
+
+        // Should not be able to execute again due to cooldown
+        assert!(!pet.can_execute_action(PlayerAction::Feed), "Should not be able to execute feed when on cooldown");
+    }
+
+    #[test]
+    fn test_pet_action_integration_get_action_info() {
+        let mut pet = Pet::new();
+        pet.hunger = 70; // Not full
+
+        let info = pet.get_action_info(PlayerAction::Feed);
+        assert_eq!(info.action, PlayerAction::Feed);
+        assert!(info.available, "Feed should be available when not full");
+        assert!(!info.on_cooldown, "Feed should not be on cooldown initially");
+        assert!(info.cooldown_remaining.is_none() || info.cooldown_remaining == Some(0),
+                "Feed should not have significant cooldown initially: {:?}", info.cooldown_remaining);
+    }
+
+    #[test]
+    fn test_pet_action_integration_get_all_action_info() {
+        let pet = Pet::new();
+
+        let all_info = pet.get_all_action_info();
+        assert_eq!(all_info.len(), 5, "Should have info for all 5 actions");
+
+        // Verify all actions are represented
+        let actions: std::collections::HashSet<_> = all_info.iter().map(|info| info.action).collect();
+        let expected_actions = std::collections::HashSet::from([
+            PlayerAction::Feed,
+            PlayerAction::Play,
+            PlayerAction::Train,
+            PlayerAction::Clean,
+            PlayerAction::Sleep,
+        ]);
+        assert_eq!(actions, expected_actions, "Should have info for all player actions");
+    }
+
+    #[test]
+    fn test_pet_action_integration_cooldowns_persist() {
+        let mut pet = Pet::new();
+        pet.hunger = 70; // Not full
+
+        // Execute action and verify cooldown is set
+        let _ = pet.execute_action(PlayerAction::Feed);
+        let feed_cooldown = pet.action_cooldowns.last_feed;
+        assert!(feed_cooldown.is_some(), "Feed cooldown should be set");
+
+        // Execute different action and verify original cooldown is preserved
+        let _ = pet.execute_action(PlayerAction::Play);
+        assert_eq!(pet.action_cooldowns.last_feed, feed_cooldown, "Feed cooldown should be preserved");
+        assert!(pet.action_cooldowns.last_play.is_some(), "Play cooldown should be set");
+    }
+
+    #[test]
+    fn test_pet_action_integration_with_dead_pet() {
+        let mut pet = Pet::new();
+        pet.health = 0; // Dead pet
+
+        // Actions should fail on dead pet
+        let result = pet.execute_action(PlayerAction::Feed);
+        assert!(result.is_err(), "Actions should fail on dead pet");
+
+        let detailed_result = pet.execute_action_detailed(PlayerAction::Feed);
+        match detailed_result {
+            crate::actions::DetailedActionResult::Failed { message } => {
+                assert!(message.contains("dead"), "Error should mention dead pet: {}", message);
+            },
+            _ => panic!("Action should fail on dead pet"),
+        }
+
+        // Validation should also fail
+        assert!(!pet.validate_action(PlayerAction::Feed).is_valid(), "Validation should fail for dead pet");
+        assert!(!pet.can_execute_action(PlayerAction::Feed), "Should not be able to execute actions on dead pet");
     }
 
     #[test]

@@ -503,7 +503,7 @@ impl DetailedActionResult {
 }
 
 /// Cooldown tracking for actions
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ActionCooldowns {
     pub last_feed: Option<DateTime<Utc>>,
     pub last_play: Option<DateTime<Utc>>,

@@ -115,7 +115,7 @@ mod tests {
         let mut cooldowns = ActionCooldowns::default();
 
         // Test executing an action through Pet integration
-        let result = pet.execute_action(PlayerAction::Feed, &mut cooldowns);
+        let result = pet.execute_action(PlayerAction::Feed);
         assert!(result.is_ok(), "Execute action should succeed");
     }
 
@@ -125,7 +125,7 @@ mod tests {
         let mut cooldowns = ActionCooldowns::default();
 
         // Test executing an action with detailed results through Pet integration
-        let result = pet.execute_action_detailed(PlayerAction::Feed, &mut cooldowns);
+        let result = pet.execute_action_detailed(PlayerAction::Feed);
         assert!(result.is_success(), "Execute action detailed should succeed");
         assert!(!result.message().is_empty(), "Should have a result message");
     }
@@ -194,7 +194,7 @@ mod tests {
 
             // Try to execute action through Pet interface (basic)
             if available && !on_cooldown {
-                let result = pet.execute_action(action, &mut cooldowns);
+                let result = pet.execute_action(action);
                 match result {
                     Ok(()) => println!("    execute_action({}) succeeded", action.as_str()),
                     Err(e) => println!("    execute_action({}) failed: {}", action.as_str(), e),
@@ -221,7 +221,7 @@ mod tests {
             let mut fresh_pet = create_test_pet();
             let mut fresh_cooldowns = ActionCooldowns::default();
 
-            let result = fresh_pet.execute_action_detailed(action, &mut fresh_cooldowns);
+            let result = fresh_pet.execute_action_detailed(action);
 
             println!("    Result: success={}, message={}", result.is_success(), result.message());
 
@@ -254,14 +254,14 @@ mod tests {
         let _can_feed = pet.can_perform_action(PlayerAction::Feed);
         let _status = pet.get_action_status(PlayerAction::Feed);
         let _cooldown = pet.get_action_cooldown(PlayerAction::Feed, &cooldowns, &config);
-        let _result = pet.execute_action(PlayerAction::Feed, &mut cooldowns);
-        let _detailed_result = pet.execute_action_detailed(PlayerAction::Play, &mut cooldowns);
+        let _result = pet.execute_action(PlayerAction::Feed);
+        let _detailed_result = pet.execute_action_detailed(PlayerAction::Play);
 
         println!("✓ All PetActionIntegration trait methods are accessible on Pet struct");
 
         // Verify integration maintains proper Pet behavior
         let initial_hunger = pet.hunger;
-        let feed_result = pet.execute_action(PlayerAction::Feed, &mut cooldowns);
+        let feed_result = pet.execute_action(PlayerAction::Feed);
 
         if feed_result.is_ok() {
             assert!(pet.hunger < initial_hunger, "Feed action should reduce hunger through integration");
@@ -300,11 +300,11 @@ mod tests {
         println!("   pet.get_action_status(Feed) = ({}, '{}')", available, reason);
 
         println!("3. Executing action through pet (integrated interface):");
-        let result = pet.execute_action(PlayerAction::Feed, &mut cooldowns);
+        let result = pet.execute_action(PlayerAction::Feed);
         println!("   pet.execute_action(Feed) = {:?}", result);
 
         println!("4. Executing action with detailed results (integrated interface):");
-        let detailed = pet.execute_action_detailed(PlayerAction::Play, &mut cooldowns);
+        let detailed = pet.execute_action_detailed(PlayerAction::Play);
         println!("   pet.execute_action_detailed(Play) = success: {}, message: '{}'",
                  detailed.is_success(), detailed.message());
 

@@ -449,6 +449,7 @@ mod tests {
             evolution_points,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: crate::actions::ActionCooldowns::default(),
         }
     }
 
@@ -1369,6 +1370,7 @@ mod tests {
             evolution_points: 60,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: crate::actions::ActionCooldowns::default(),
         };
 
         // Pet should meet Child -> Teen requirements (24 hours minimum age)
@@ -1410,6 +1412,7 @@ mod tests {
                 evolution_points: 100, // Meets all point requirements
                 is_sleeping: false,
                 sleep_start_time: None,
+                action_cooldowns: crate::actions::ActionCooldowns::default(),
             };
 
             let age_hours = pet.age_in_hours();
@@ -1603,6 +1606,7 @@ mod tests {
                 evolution_points: 0, // Meets requirement for Egg -> Baby
                 is_sleeping: false,
                 sleep_start_time: None,
+                action_cooldowns: crate::actions::ActionCooldowns::default(),
             };
 
             let age_hours = pet.age_in_hours();
@@ -1708,6 +1712,7 @@ mod task_27_notification_tests {
             evolution_points,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: crate::actions::ActionCooldowns::default(),
         }
     }
 
@@ -1925,6 +1930,7 @@ mod task_28_death_mechanics_tests {
             evolution_points,
             is_sleeping: false,
             sleep_start_time: None,
+            action_cooldowns: crate::actions::ActionCooldowns::default(),
         }
     }
 
