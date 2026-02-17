@@ -872,4 +872,233 @@ mod tests {
         // Should still function after area update
         assert!(bars.can_display_all_bars(), "Should still work after area update");
     }
+
+    // QA Tests for Task 71 Acceptance Criteria
+    #[test]
+    fn test_task_71_acceptance_criteria_stat_bars_change_color_based_on_levels() {
+        // **Task 71 Acceptance Criteria Test**
+        // Test: "Stat bars change color based on levels (red=low, yellow=medium, green=high)"
+
+        let area = Rect::new(0, 0, 40, 10);
+        let bars = StatBars::new(area);
+
+        // Test low level stats (should be RED family colors)
+        let low_stats = [5, 10, 15]; // Critical range (red)
+        for &stat_value in &low_stats {
+            assert_eq!(bars.get_health_color(stat_value), Color::Red,
+                      "Health {} should be red (low level)", stat_value);
+            assert!(matches!(StatLevel::from_value(stat_value), StatLevel::Critical),
+                   "Value {} should be critical level", stat_value);
+
+            let happiness_color = bars.get_happiness_color(stat_value);
+            assert_eq!(happiness_color, Color::Red,
+                      "Happiness {} should be red (low level)", stat_value);
+        }
+
+        // Test additional low stats that might be LightRed
+        let low_red_stats = [20, 25]; // Very low range for health
+        for &stat_value in &low_red_stats {
+            let health_color = bars.get_health_color(stat_value);
+            assert!(health_color == Color::Red || health_color == Color::LightRed,
+                   "Health {} should be red or light red (low level)", stat_value);
+            assert!(matches!(StatLevel::from_value(stat_value), StatLevel::Critical | StatLevel::Low),
+                   "Value {} should be critical or low level", stat_value);
+
+            let happiness_color = bars.get_happiness_color(stat_value);
+            assert!(happiness_color == Color::Red || happiness_color == Color::LightRed,
+                   "Happiness {} should be red/light red (low level)", stat_value);
+        }
+
+        // Test medium level stats (should be YELLOW)
+        // StatLevel Medium range is 41-60, Health yellow range is 31-50
+        let medium_stats = [45, 50]; // Values in both health's yellow range (31-50) and StatLevel medium (41-60)
+        for &stat_value in &medium_stats {
+            assert_eq!(bars.get_health_color(stat_value), Color::Yellow,
+                      "Health {} should be yellow (medium level)", stat_value);
+            assert_eq!(bars.get_happiness_color(stat_value), Color::Yellow,
+                      "Happiness {} should be yellow (medium level)", stat_value);
+            assert_eq!(bars.get_hunger_color(stat_value), Color::Yellow,
+                      "Hunger {} should be yellow (medium level)", stat_value);
+            assert!(matches!(StatLevel::from_value(stat_value), StatLevel::Medium),
+                   "Value {} should be medium level", stat_value);
+        }
+
+        // Test high level stats (should be GREEN)
+        let high_stats = [85, 90, 95, 100]; // Excellent range
+        for &stat_value in &high_stats {
+            assert_eq!(bars.get_health_color(stat_value), Color::Green,
+                      "Health {} should be green (high level)", stat_value);
+            assert_eq!(bars.get_happiness_color(stat_value), Color::Green,
+                      "Happiness {} should be green (high level)", stat_value);
+            assert_eq!(bars.get_hunger_color(stat_value), Color::Green,
+                      "Hunger {} should be green (high level)", stat_value);
+            assert_eq!(bars.get_energy_color(stat_value), Color::Green,
+                      "Energy {} should be green (high level)", stat_value);
+            assert_eq!(bars.get_cleanliness_color(stat_value), Color::Green,
+                      "Cleanliness {} should be green (high level)", stat_value);
+            assert!(matches!(StatLevel::from_value(stat_value), StatLevel::Excellent),
+                   "Value {} should be excellent level", stat_value);
+        }
+    }
+
+    #[test]
+    fn test_task_71_color_transitions_across_all_stat_ranges() {
+        // **Task 71 Comprehensive Color Test**
+        // Verify colors transition correctly from red (low) -> yellow (medium) -> green (high)
+
+        let area = Rect::new(0, 0, 40, 10);
+        let bars = StatBars::new(area);
+
+        // Test complete range transitions for happiness stat (uses standard StatLevel)
+        let red_value = 15;    // Critical range
+        let yellow_value = 50; // Medium range
+        let green_value = 90;  // Excellent range
+
+        let red_color = bars.get_happiness_color(red_value);
+        let yellow_color = bars.get_happiness_color(yellow_value);
+        let green_color = bars.get_happiness_color(green_value);
+
+        // Verify colors are as expected
+        assert_eq!(red_color, Color::Red, "Low stat should be red");
+        assert_eq!(yellow_color, Color::Yellow, "Medium stat should be yellow");
+        assert_eq!(green_color, Color::Green, "High stat should be green");
+
+        // Verify colors are different from each other
+        assert_ne!(red_color, yellow_color, "Red and yellow should be different colors");
+        assert_ne!(yellow_color, green_color, "Yellow and green should be different colors");
+        assert_ne!(red_color, green_color, "Red and green should be different colors");
+
+        // Test that all stats follow this pattern for their respective ranges
+        let test_pet_low = create_test_pet_with_stats(10, 10, 10, 10, 10);
+        let test_pet_medium = create_test_pet_with_stats(50, 50, 50, 50, 50);
+        let test_pet_high = create_test_pet_with_stats(90, 90, 90, 90, 90);
+
+        // Check that text representation reflects different levels
+        let low_bars = bars.format_bars_as_text(&test_pet_low);
+        let medium_bars = bars.format_bars_as_text(&test_pet_medium);
+        let high_bars = bars.format_bars_as_text(&test_pet_high);
+
+        // Different stat levels should produce different text representations
+        assert_ne!(low_bars, medium_bars, "Low and medium stats should have different representations");
+        assert_ne!(medium_bars, high_bars, "Medium and high stats should have different representations");
+        assert_ne!(low_bars, high_bars, "Low and high stats should have different representations");
+
+        // Verify level names appear correctly
+        let low_summary = bars.get_stat_level_summary(&test_pet_low);
+        let medium_summary = bars.get_stat_level_summary(&test_pet_medium);
+        let high_summary = bars.get_stat_level_summary(&test_pet_high);
+
+        assert!(low_summary.contains("Critical"), "Low stats should show Critical levels");
+        assert!(medium_summary.contains("Medium"), "Medium stats should show Medium levels");
+        assert!(high_summary.contains("Excellent"), "High stats should show Excellent levels");
+    }
+
+    #[test]
+    fn test_task_71_specific_stat_color_behavior() {
+        // **Task 71 Specific Stat Color Test**
+        // Test each stat individually to ensure proper color mapping
+
+        let area = Rect::new(0, 0, 40, 10);
+        let bars = StatBars::new(area);
+
+        // Health stat - Test critical threshold at 0
+        assert_eq!(bars.get_health_color(0), Color::Red, "Health 0 should be red (dead)");
+        assert_eq!(bars.get_health_color(10), Color::Red, "Health 10 should be red (critical)");
+        assert_eq!(bars.get_health_color(40), Color::Yellow, "Health 40 should be yellow (medium)");
+        assert_eq!(bars.get_health_color(90), Color::Green, "Health 90 should be green (high)");
+
+        // Happiness stat - Standard level-based coloring
+        assert_eq!(bars.get_happiness_color(15), Color::Red, "Happiness 15 should be red (low)");
+        assert_eq!(bars.get_happiness_color(50), Color::Yellow, "Happiness 50 should be yellow (medium)");
+        assert_eq!(bars.get_happiness_color(85), Color::Green, "Happiness 85 should be green (high)");
+
+        // Hunger stat - Special handling (low hunger = hungry = red, high hunger = fed = green)
+        assert_eq!(bars.get_hunger_color(10), Color::Red, "Hunger 10 should be red (very hungry)");
+        assert_eq!(bars.get_hunger_color(50), Color::Yellow, "Hunger 50 should be yellow (somewhat hungry)");
+        assert_eq!(bars.get_hunger_color(90), Color::Green, "Hunger 90 should be green (well fed)");
+
+        // Energy stat - Fatigue-based coloring
+        assert_eq!(bars.get_energy_color(5), Color::Red, "Energy 5 should be red (exhausted)");
+        assert_eq!(bars.get_energy_color(40), Color::Yellow, "Energy 40 should be yellow (tired)");
+        assert_eq!(bars.get_energy_color(85), Color::Green, "Energy 85 should be green (energetic)");
+
+        // Cleanliness stat - Standard level-based coloring
+        assert_eq!(bars.get_cleanliness_color(15), Color::Red, "Cleanliness 15 should be red (dirty)");
+        assert_eq!(bars.get_cleanliness_color(50), Color::Yellow, "Cleanliness 50 should be yellow (medium)");
+        assert_eq!(bars.get_cleanliness_color(85), Color::Green, "Cleanliness 85 should be green (clean)");
+    }
+
+    #[test]
+    fn test_task_71_comprehensive_acceptance_criteria() {
+        // **Task 71 Comprehensive Acceptance Test**
+        // Complete verification of "Stat bars change color based on levels (red=low, yellow=medium, green=high)"
+
+        let area = Rect::new(0, 0, 50, 10);
+        let bars = StatBars::new(area);
+
+        // Create test pets with different stat level combinations
+        let critical_pet = create_test_pet_with_stats(5, 5, 5, 5, 5);     // All red
+        let low_pet = create_test_pet_with_stats(25, 25, 25, 25, 25);     // Red/LightRed
+        let medium_pet = create_test_pet_with_stats(50, 50, 50, 50, 50);  // Yellow
+        let good_pet = create_test_pet_with_stats(75, 75, 75, 75, 75);    // LightGreen
+        let excellent_pet = create_test_pet_with_stats(95, 95, 95, 95, 95); // Green
+
+        let test_cases = vec![
+            ("Critical", critical_pet, Color::Red),
+            ("Medium", medium_pet, Color::Yellow),
+            ("Excellent", excellent_pet, Color::Green),
+        ];
+
+        for (level_name, pet, expected_primary_color) in test_cases {
+            // Test happiness stat (uses standard StatLevel mapping)
+            let happiness_color = bars.get_happiness_color(pet.happiness);
+            assert_eq!(happiness_color, expected_primary_color,
+                      "{} level happiness should be {:?}", level_name, expected_primary_color);
+
+            // Test cleanliness stat (also uses standard StatLevel mapping)
+            let cleanliness_color = bars.get_cleanliness_color(pet.cleanliness);
+            assert_eq!(cleanliness_color, expected_primary_color,
+                      "{} level cleanliness should be {:?}", level_name, expected_primary_color);
+
+            // Verify the stat bars can display these pets
+            assert!(bars.can_display_all_bars(),
+                   "Should be able to display stat bars for {} level pet", level_name);
+
+            // Verify level summary includes appropriate level names
+            let summary = bars.get_stat_level_summary(&pet);
+            assert!(!summary.is_empty(),
+                   "Should generate summary for {} level pet", level_name);
+
+            // Verify text formatting works
+            let text_bars = bars.format_bars_as_text(&pet);
+            assert_eq!(text_bars.len(), 5,
+                      "Should format 5 stat bars for {} level pet", level_name);
+        }
+
+        // Verify boundary conditions
+        let boundary_values = vec![
+            (0, Color::Red),    // Minimum value
+            (20, Color::Red),   // Critical/Low boundary
+            (50, Color::Yellow), // Medium value
+            (80, Color::LightGreen), // Good value
+            (100, Color::Green), // Maximum value
+        ];
+
+        for (value, expected_color) in boundary_values {
+            let level = StatLevel::from_value(value);
+            let actual_color = level.get_color();
+
+            // For boundary test, we check the StatLevel color mapping
+            if value <= 20 {
+                assert!(matches!(actual_color, Color::Red | Color::LightRed),
+                       "Value {} should map to red-family color", value);
+            } else if value <= 60 {
+                assert!(matches!(actual_color, Color::Yellow),
+                       "Value {} should map to yellow", value);
+            } else {
+                assert!(matches!(actual_color, Color::Green | Color::LightGreen),
+                       "Value {} should map to green-family color", value);
+            }
+        }
+    }
 }

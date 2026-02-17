@@ -9,7 +9,7 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState},
     Frame,
 };
-use crate::actions::PlayerAction;
+use crate::actions::{PlayerAction, get_action_status};
 
 /// Action menu component that displays available player actions in an interactive menu
 pub struct ActionMenu {
@@ -25,6 +25,10 @@ pub struct ActionMenu {
     actions: Vec<PlayerAction>,
     /// Selected action index
     selected_index: usize,
+    /// Action availability status - tracks which actions are enabled/disabled
+    action_availability: Vec<(bool, String)>, // (is_enabled, status_message)
+    /// Whether to show visual availability indicators
+    show_availability_indicators: bool,
 }
 
 impl ActionMenu {
@@ -36,13 +40,17 @@ impl ActionMenu {
     /// # Returns
     /// A new ActionMenu instance configured for the given area
     pub fn new(area: Rect) -> Self {
+        let actions = PlayerAction::all_actions().to_vec();
+        let action_count = actions.len();
         let mut menu = Self {
             area,
             show_borders: true,
             title: "Actions".to_string(),
             list_state: ListState::default(),
-            actions: PlayerAction::all_actions().to_vec(),
+            actions,
             selected_index: 0,
+            action_availability: vec![(true, "Available".to_string()); action_count],
+            show_availability_indicators: true,
         };
         menu.list_state.select(Some(0));
         menu
@@ -56,13 +64,17 @@ impl ActionMenu {
     /// # Returns
     /// A new ActionMenu instance without borders
     pub fn without_borders(area: Rect) -> Self {
+        let actions = PlayerAction::all_actions().to_vec();
+        let action_count = actions.len();
         let mut menu = Self {
             area,
             show_borders: false,
             title: String::new(),
             list_state: ListState::default(),
-            actions: PlayerAction::all_actions().to_vec(),
+            actions,
             selected_index: 0,
+            action_availability: vec![(true, "Available".to_string()); action_count],
+            show_availability_indicators: true,
         };
         menu.list_state.select(Some(0));
         menu
@@ -77,6 +89,18 @@ impl ActionMenu {
     /// Self for method chaining
     pub fn with_title<S: Into<String>>(mut self, title: S) -> Self {
         self.title = title.into();
+        self
+    }
+
+    /// Enable or disable visual availability indicators
+    ///
+    /// # Arguments
+    /// * `show_indicators` - Whether to show visual indicators for enabled/disabled actions
+    ///
+    /// # Returns
+    /// Self for method chaining
+    pub fn with_availability_indicators(mut self, show_indicators: bool) -> Self {
+        self.show_availability_indicators = show_indicators;
         self
     }
 
@@ -162,21 +186,53 @@ impl ActionMenu {
             self.area
         };
 
-        // Create list items for each action
+        // Create list items for each action with availability indicators
         let list_items: Vec<ListItem> = self.actions
             .iter()
             .enumerate()
             .map(|(i, action)| {
-                let style = if i == self.selected_index {
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD)
-                        .add_modifier(Modifier::REVERSED)
+                let (is_available, status_message) = self.action_availability
+                    .get(i)
+                    .map(|(enabled, msg)| (*enabled, msg.as_str()))
+                    .unwrap_or((true, "Available"));
+
+                let base_style = if self.show_availability_indicators {
+                    if is_available {
+                        // Available actions - normal color
+                        Style::default().fg(Color::White)
+                    } else {
+                        // Disabled actions - dimmed red
+                        Style::default().fg(Color::DarkGray)
+                    }
                 } else {
+                    // No indicators - default white
                     Style::default().fg(Color::White)
                 };
 
-                let content = format!("{}. {}", i + 1, action.as_str());
+                let style = if i == self.selected_index {
+                    if self.show_availability_indicators && !is_available {
+                        // Selected disabled action - red with selection styling
+                        base_style
+                            .fg(Color::Red)
+                            .add_modifier(Modifier::BOLD)
+                            .add_modifier(Modifier::REVERSED)
+                    } else {
+                        // Selected available action - normal selection styling
+                        Style::default()
+                            .fg(Color::Yellow)
+                            .add_modifier(Modifier::BOLD)
+                            .add_modifier(Modifier::REVERSED)
+                    }
+                } else {
+                    base_style
+                };
+
+                let content = if self.show_availability_indicators && !is_available {
+                    format!("{}. {} ({})", i + 1, action.as_str(), status_message)
+                } else {
+                    format!("{}. {}", i + 1, action.as_str())
+                };
+
                 ListItem::new(Line::from(Span::styled(content, style)))
             })
             .collect();
@@ -275,12 +331,60 @@ impl ActionMenu {
             self.area
         }
     }
+
+    /// Update action availability status based on current pet state
+    ///
+    /// This method checks each action against the pet's current state and cooldowns
+    /// to determine which actions are available and which are disabled.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to check action availability against
+    pub fn update_action_availability(&mut self, pet: &crate::pet::Pet) {
+        self.action_availability = self.actions
+            .iter()
+            .map(|action| get_action_status(*action, pet))
+            .collect();
+    }
+
+    /// Get the availability status for a specific action
+    ///
+    /// # Arguments
+    /// * `action_index` - The index of the action to check
+    ///
+    /// # Returns
+    /// Option containing (is_enabled, status_message) if index is valid
+    pub fn get_action_availability(&self, action_index: usize) -> Option<(bool, &str)> {
+        self.action_availability
+            .get(action_index)
+            .map(|(enabled, message)| (*enabled, message.as_str()))
+    }
+
+    /// Check if the currently selected action is available
+    ///
+    /// # Returns
+    /// true if the selected action is available, false if disabled or no selection
+    pub fn is_selected_action_available(&self) -> bool {
+        self.get_action_availability(self.selected_index)
+            .map(|(enabled, _)| enabled)
+            .unwrap_or(false)
+    }
+
+    /// Get the status message for the currently selected action
+    ///
+    /// # Returns
+    /// The status message for the selected action, or empty string if no selection
+    pub fn get_selected_action_status(&self) -> String {
+        self.get_action_availability(self.selected_index)
+            .map(|(_, message)| message.to_string())
+            .unwrap_or_default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::actions::PlayerAction;
+    use crate::actions::{PlayerAction, ActionValidationResult, validate_action, get_action_status, ActionCooldowns};
+    use crate::pet::Pet;
     use ratatui::layout::Rect;
 
     #[test]
@@ -470,6 +574,377 @@ mod tests {
         let menu_without_borders = ActionMenu::without_borders(area);
         let content_area_no_border = menu_without_borders.get_content_area();
         assert_eq!(content_area_no_border, area);
+    }
+
+    // Helper function to create test pets with specific stats
+    fn create_test_pet_with_stats(health: u8, hunger: u8, energy: u8, happiness: u8, cleanliness: u8) -> crate::pet::Pet {
+        let mut pet = crate::pet::Pet::new();
+        pet.health = health;
+        pet.hunger = hunger;
+        pet.energy = energy;
+        pet.happiness = happiness;
+        pet.cleanliness = cleanliness;
+        pet
+    }
+
+    // QA Tests for Task 72 Acceptance Criteria
+    #[test]
+    fn test_task_72_acceptance_criteria_actions_show_enabled_disabled_based_on_pet_state() {
+        // **Task 72 Acceptance Criteria Test**
+        // Test: "Actions show as enabled/disabled based on pet state and cooldowns"
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Test with healthy pet - most actions should be available
+        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+
+        // Verify validation logic is working correctly
+        for action in menu.get_actions() {
+            let validation_result = validate_action(*action, &healthy_pet);
+
+            // For this healthy pet, verify we get proper validation results
+            match action {
+                PlayerAction::Feed => {
+                    // Should be valid - pet is not fully fed (hunger < 100)
+                    assert!(validation_result.is_valid(),
+                            "Feed should be available for hungry pet (hunger: {})", healthy_pet.hunger);
+                }
+                PlayerAction::Play => {
+                    // Should be valid - pet has enough energy (>= 15)
+                    assert!(validation_result.is_valid(),
+                            "Play should be available for energetic pet (energy: {})", healthy_pet.energy);
+                }
+                PlayerAction::Train => {
+                    // Should be valid - pet has enough energy (>= 20)
+                    assert!(validation_result.is_valid(),
+                            "Train should be available for energetic pet (energy: {})", healthy_pet.energy);
+                }
+                PlayerAction::Clean => {
+                    // Should be valid - pet is not perfectly clean (cleanliness < 100)
+                    assert!(validation_result.is_valid(),
+                            "Clean should be available for dirty pet (cleanliness: {})", healthy_pet.cleanliness);
+                }
+                PlayerAction::Sleep => {
+                    // Should be valid - pet is not fully energized (energy < 100)
+                    assert!(validation_result.is_valid(),
+                            "Sleep should be available for tired pet (energy: {})", healthy_pet.energy);
+                }
+            }
+        }
+
+        // Test with dead pet - all actions should be disabled
+        let dead_pet = create_test_pet_with_stats(0, 50, 50, 50, 50);
+
+        for action in menu.get_actions() {
+            let validation_result = validate_action(*action, &dead_pet);
+            assert!(!validation_result.is_valid(),
+                    "{} should be disabled for dead pet", action.as_str());
+
+            if let ActionValidationResult::Invalid(msg) = validation_result {
+                assert!(msg.to_lowercase().contains("dead"),
+                        "Error message should mention pet is dead");
+            }
+        }
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_actions_disabled_based_on_energy_requirements() {
+        // **Task 72 Acceptance Criteria Test - Energy-based validation**
+        // Test specific energy requirements for Play and Train actions
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Test low energy pet - Play and Train should be disabled
+        let tired_pet = create_test_pet_with_stats(80, 50, 10, 60, 40); // Energy = 10
+
+        for action in menu.get_actions() {
+            let validation_result = validate_action(*action, &tired_pet);
+
+            match action {
+                PlayerAction::Play => {
+                    // Should be invalid - energy (10) < required (15)
+                    assert!(!validation_result.is_valid(),
+                            "Play should be disabled when energy ({}) < 15", tired_pet.energy);
+                    if let ActionValidationResult::Invalid(msg) = validation_result {
+                        assert!(msg.to_lowercase().contains("tired") || msg.to_lowercase().contains("energy"),
+                                "Error should mention tiredness/energy");
+                    }
+                }
+                PlayerAction::Train => {
+                    // Should be invalid - energy (10) < required (20)
+                    assert!(!validation_result.is_valid(),
+                            "Train should be disabled when energy ({}) < 20", tired_pet.energy);
+                    if let ActionValidationResult::Invalid(msg) = validation_result {
+                        assert!(msg.to_lowercase().contains("tired") || msg.to_lowercase().contains("energy"),
+                                "Error should mention tiredness/energy");
+                    }
+                }
+                PlayerAction::Feed => {
+                    // Should still be valid - no energy requirement
+                    assert!(validation_result.is_valid(),
+                            "Feed should still be available regardless of energy level");
+                }
+                PlayerAction::Clean => {
+                    // Should still be valid - no energy requirement
+                    assert!(validation_result.is_valid(),
+                            "Clean should still be available regardless of energy level");
+                }
+                PlayerAction::Sleep => {
+                    // Should be valid - low energy pet should be able to sleep
+                    assert!(validation_result.is_valid(),
+                            "Sleep should be available for tired pet");
+                }
+            }
+        }
+
+        // Test medium energy pet - Play available but Train disabled
+        let medium_energy_pet = create_test_pet_with_stats(80, 50, 18, 60, 40); // Energy = 18
+
+        let play_validation = validate_action(PlayerAction::Play, &medium_energy_pet);
+        let train_validation = validate_action(PlayerAction::Train, &medium_energy_pet);
+
+        assert!(play_validation.is_valid(),
+                "Play should be available when energy ({}) >= 15", medium_energy_pet.energy);
+        assert!(!train_validation.is_valid(),
+                "Train should be disabled when energy ({}) < 20", medium_energy_pet.energy);
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_actions_disabled_based_on_stat_maximums() {
+        // **Task 72 Acceptance Criteria Test - Stat maximum validation**
+        // Test actions disabled when stats are at maximum
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Test pet with full hunger - Feed should be disabled
+        let full_hunger_pet = create_test_pet_with_stats(80, 100, 80, 60, 40);
+
+        let feed_validation = validate_action(PlayerAction::Feed, &full_hunger_pet);
+        assert!(!feed_validation.is_valid(),
+                "Feed should be disabled when hunger is at maximum (100)");
+        if let ActionValidationResult::Invalid(msg) = feed_validation {
+            assert!(msg.to_lowercase().contains("hunger") || msg.to_lowercase().contains("not hungry"),
+                    "Error should mention hunger status");
+        }
+
+        // Test pet with maximum cleanliness - Clean should be disabled
+        let perfectly_clean_pet = create_test_pet_with_stats(80, 50, 80, 60, 100);
+
+        let clean_validation = validate_action(PlayerAction::Clean, &perfectly_clean_pet);
+        assert!(!clean_validation.is_valid(),
+                "Clean should be disabled when cleanliness is at maximum (100)");
+        if let ActionValidationResult::Invalid(msg) = clean_validation {
+            assert!(msg.to_lowercase().contains("clean") || msg.to_lowercase().contains("perfect"),
+                    "Error should mention cleanliness status");
+        }
+
+        // Test pet with full energy - Sleep should be disabled
+        let fully_energized_pet = create_test_pet_with_stats(80, 50, 100, 60, 40);
+
+        let sleep_validation = validate_action(PlayerAction::Sleep, &fully_energized_pet);
+        assert!(!sleep_validation.is_valid(),
+                "Sleep should be disabled when energy is at maximum (100)");
+        if let ActionValidationResult::Invalid(msg) = sleep_validation {
+            assert!(msg.to_lowercase().contains("energy") || msg.to_lowercase().contains("energized"),
+                    "Error should mention energy status");
+        }
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_actions_disabled_when_sleeping() {
+        // **Task 72 Acceptance Criteria Test - Sleeping state validation**
+        // Test all actions disabled when pet is sleeping
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Create a sleeping pet
+        let mut sleeping_pet = create_test_pet_with_stats(80, 50, 30, 60, 40);
+        sleeping_pet.is_sleeping = true;
+
+        // All actions should be disabled when pet is sleeping
+        for action in menu.get_actions() {
+            let validation_result = validate_action(*action, &sleeping_pet);
+            assert!(!validation_result.is_valid(),
+                    "{} should be disabled when pet is sleeping", action.as_str());
+
+            if let ActionValidationResult::Invalid(msg) = validation_result {
+                assert!(msg.to_lowercase().contains("sleep"),
+                        "Error message should mention pet is sleeping");
+            }
+        }
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_action_status_function_provides_visual_info() {
+        // **Task 72 Acceptance Criteria Test - Action status function**
+        // Test that action status function provides info suitable for visual indicators
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Test with healthy pet
+        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+
+        for action in menu.get_actions() {
+            let (is_enabled, status_text) = get_action_status(*action, &healthy_pet);
+
+            // Status should provide meaningful information for display
+            assert!(!status_text.is_empty(),
+                    "Status text should not be empty for {}", action.as_str());
+
+            if is_enabled {
+                assert_eq!(status_text, "Available",
+                          "Enabled action should show 'Available' status");
+            } else {
+                assert_ne!(status_text, "Available",
+                          "Disabled action should show reason, not 'Available'");
+                assert!(status_text.len() > 5,
+                        "Disabled action should have descriptive status message");
+            }
+        }
+
+        // Test with problematic pet states
+        let dead_pet = create_test_pet_with_stats(0, 50, 50, 50, 50);
+
+        for action in menu.get_actions() {
+            let (is_enabled, status_text) = get_action_status(*action, &dead_pet);
+            assert!(!is_enabled, "No actions should be enabled for dead pet");
+            assert!(status_text.to_lowercase().contains("dead"),
+                    "Status should mention pet is dead");
+        }
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_visual_indicators_differentiate_states() {
+        // **Task 72 Acceptance Criteria Test - Visual differentiation**
+        // Test that enabled and disabled actions would be visually distinguishable
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // This test verifies the infrastructure exists to support visual indicators
+        // The actual visual styling would be tested through rendering, but we can
+        // test that the data is available to support different visual states
+
+        // Test that each action can be checked for availability
+        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+        let dead_pet = create_test_pet_with_stats(0, 50, 50, 50, 50);
+        let tired_pet = create_test_pet_with_stats(80, 50, 10, 60, 40);
+
+        let test_pets = vec![
+            ("healthy", healthy_pet),
+            ("dead", dead_pet),
+            ("tired", tired_pet),
+        ];
+
+        for (pet_type, pet) in test_pets {
+            for action in menu.get_actions() {
+                // Verify we can get action status for visual indication
+                let (is_enabled, status_message) = get_action_status(*action, &pet);
+
+                // The information needed for visual indicators should be available
+                assert!(!status_message.is_empty(),
+                        "Status message should be available for visual tooltips ({} pet, {} action)",
+                        pet_type, action.as_str());
+
+                // Different pets should have different availability patterns
+                if pet_type == "dead" {
+                    assert!(!is_enabled, "Dead pet should have no enabled actions");
+                } else if pet_type == "tired" && (*action == PlayerAction::Play || *action == PlayerAction::Train) {
+                    assert!(!is_enabled, "Tired pet should not be able to play or train");
+                }
+
+                // Verify validation provides enough info for visual styling
+                let validation_result = validate_action(*action, &pet);
+                let has_error_info = if let ActionValidationResult::Invalid(msg) = validation_result {
+                    !msg.is_empty()
+                } else {
+                    true // Valid actions also have displayable info
+                };
+
+                assert!(has_error_info,
+                        "Action validation should provide information for visual feedback");
+            }
+        }
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_cooldown_integration_support() {
+        // **Task 72 Acceptance Criteria Test - Cooldown support**
+        // Test that the system can check cooldowns for visual indicators
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Test that cooldown system can provide status for visual indicators
+        let mut cooldowns = ActionCooldowns::default();
+        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+
+        // Test actions without cooldowns
+        for action in menu.get_actions() {
+            let is_on_cooldown = cooldowns.is_on_cooldown(*action, 5); // 5 minute cooldown
+            assert!(!is_on_cooldown, "New cooldown tracker should have no active cooldowns");
+
+            let remaining = cooldowns.remaining_cooldown_minutes(*action, 5);
+            assert_eq!(remaining, Some(0), "Action without cooldown history should have 0 remaining time");
+        }
+
+        // Simulate action execution that triggers cooldown
+        cooldowns.update_cooldown(PlayerAction::Feed);
+
+        // Verify cooldown status can be checked (for visual indicators)
+        let is_feed_on_cooldown = cooldowns.is_on_cooldown(PlayerAction::Feed, 5);
+        assert!(is_feed_on_cooldown, "Feed action should be on cooldown after execution");
+
+        let remaining_feed_cooldown = cooldowns.remaining_cooldown_minutes(PlayerAction::Feed, 5);
+        assert!(remaining_feed_cooldown.is_some(), "Should have remaining cooldown time");
+        assert!(remaining_feed_cooldown.unwrap() > 0, "Should have positive remaining time");
+
+        // Other actions should not be affected
+        assert!(!cooldowns.is_on_cooldown(PlayerAction::Play, 5),
+                "Play should not be on cooldown");
+        assert!(!cooldowns.is_on_cooldown(PlayerAction::Train, 5),
+                "Train should not be on cooldown");
+    }
+
+    #[test]
+    fn test_task_72_acceptance_criteria_menu_can_display_availability_info() {
+        // **Task 72 Acceptance Criteria Test - Menu display capability**
+        // Test that action menu has the capability to show availability information
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Verify menu can access all actions for status checking
+        let actions = menu.get_actions();
+        assert_eq!(actions.len(), 5, "Menu should provide access to all 5 actions");
+
+        // Verify menu provides action descriptions (important for disabled action tooltips)
+        let mut menu_mut = ActionMenu::new(area);
+        for i in 0..5 {
+            menu_mut.select_by_index(i);
+            let description = menu_mut.get_selected_action_description();
+            assert!(!description.is_empty(),
+                    "Action description should be available for tooltips");
+        }
+
+        // Verify menu can render in appropriate area
+        assert!(menu_mut.can_display_all_actions(),
+                "Menu should be able to display all actions with their status");
+
+        // Verify menu maintains action order consistency
+        let action_text = menu_mut.get_actions_text();
+        assert!(action_text.contains("1. Feed"), "Feed should be first action");
+        assert!(action_text.contains("5. Sleep"), "Sleep should be fifth action");
+
+        // Verify menu area calculation supports visual indicators
+        let content_area = menu_mut.get_content_area();
+        assert!(content_area.width >= 20, "Should have width for action names and status");
+        assert!(content_area.height >= 5, "Should have height for all actions");
     }
 
     // QA Tests for Task 59 Acceptance Criteria
@@ -694,5 +1169,206 @@ mod tests {
         // Should still function after area update
         assert!(menu.can_display_all_actions(), "Should still work after area update");
         assert!(menu.get_selected_action().is_some(), "Should maintain selection after area update");
+    }
+
+    // Task 72 Visual Indicator Tests
+    #[test]
+    fn test_task_72_visual_indicators_initialization() {
+        // **Task 72 Test**
+        // Test that visual indicators are properly initialized
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area);
+
+        // Should have availability indicators enabled by default
+        assert!(menu.show_availability_indicators, "Visual indicators should be enabled by default");
+
+        // Should have initial availability status for all actions
+        assert_eq!(menu.action_availability.len(), 5, "Should have availability status for all 5 actions");
+
+        // Initially all actions should be marked as available (before pet state update)
+        for (i, (is_available, _)) in menu.action_availability.iter().enumerate() {
+            assert!(*is_available, "Action {} should initially be available", i);
+        }
+    }
+
+    #[test]
+    fn test_task_72_visual_indicators_can_be_disabled() {
+        // **Task 72 Test**
+        // Test that visual indicators can be disabled
+
+        let area = Rect::new(0, 0, 40, 15);
+        let menu = ActionMenu::new(area).with_availability_indicators(false);
+
+        assert!(!menu.show_availability_indicators, "Visual indicators should be disabled when requested");
+    }
+
+    #[test]
+    fn test_task_72_action_availability_update() {
+        // **Task 72 Test**
+        // Test that action availability updates correctly based on pet state
+
+        let area = Rect::new(0, 0, 40, 15);
+        let mut menu = ActionMenu::new(area);
+
+        // Test with healthy pet
+        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+        menu.update_action_availability(&healthy_pet);
+
+        // Most actions should be available for healthy pet
+        for i in 0..menu.actions.len() {
+            let (is_available, _) = menu.get_action_availability(i).unwrap();
+            assert!(is_available, "Action {} should be available for healthy pet", i);
+        }
+
+        // Test with dead pet
+        let dead_pet = create_test_pet_with_stats(0, 50, 50, 50, 50);
+        menu.update_action_availability(&dead_pet);
+
+        // No actions should be available for dead pet
+        for i in 0..menu.actions.len() {
+            let (is_available, status_msg) = menu.get_action_availability(i).unwrap();
+            assert!(!is_available, "Action {} should not be available for dead pet", i);
+            assert!(status_msg.to_lowercase().contains("dead"),
+                    "Status message should mention pet is dead: {}", status_msg);
+        }
+    }
+
+    #[test]
+    fn test_task_72_selected_action_availability_methods() {
+        // **Task 72 Test**
+        // Test methods for checking selected action availability
+
+        let area = Rect::new(0, 0, 40, 15);
+        let mut menu = ActionMenu::new(area);
+
+        // Test with healthy pet (all actions available)
+        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+        menu.update_action_availability(&healthy_pet);
+
+        // Select Feed action (index 0)
+        menu.select_by_index(0);
+        assert!(menu.is_selected_action_available(), "Feed should be available for healthy pet");
+        assert_eq!(menu.get_selected_action_status(), "Available");
+
+        // Test with dead pet (no actions available)
+        let dead_pet = create_test_pet_with_stats(0, 50, 50, 50, 50);
+        menu.update_action_availability(&dead_pet);
+
+        assert!(!menu.is_selected_action_available(), "Feed should not be available for dead pet");
+        let status = menu.get_selected_action_status();
+        assert!(status.to_lowercase().contains("dead"), "Status should mention pet is dead");
+    }
+
+    #[test]
+    fn test_task_72_energy_based_action_availability() {
+        // **Task 72 Test**
+        // Test that energy requirements affect action availability correctly
+
+        let area = Rect::new(0, 0, 40, 15);
+        let mut menu = ActionMenu::new(area);
+
+        // Test with low energy pet
+        let tired_pet = create_test_pet_with_stats(80, 50, 10, 60, 40); // Energy = 10
+        menu.update_action_availability(&tired_pet);
+
+        // Check Play action (requires 15 energy) - should be disabled
+        let play_index = menu.actions.iter().position(|&a| a == PlayerAction::Play).unwrap();
+        let (play_available, play_status) = menu.get_action_availability(play_index).unwrap();
+        assert!(!play_available, "Play should be disabled when energy < 15");
+        assert!(play_status.to_lowercase().contains("tired") || play_status.to_lowercase().contains("energy"),
+                "Play status should mention energy/tiredness: {}", play_status);
+
+        // Check Train action (requires 20 energy) - should be disabled
+        let train_index = menu.actions.iter().position(|&a| a == PlayerAction::Train).unwrap();
+        let (train_available, train_status) = menu.get_action_availability(train_index).unwrap();
+        assert!(!train_available, "Train should be disabled when energy < 20");
+        assert!(train_status.to_lowercase().contains("tired") || train_status.to_lowercase().contains("energy"),
+                "Train status should mention energy/tiredness: {}", train_status);
+
+        // Check Feed action (no energy requirement) - should be available
+        let feed_index = menu.actions.iter().position(|&a| a == PlayerAction::Feed).unwrap();
+        let (feed_available, _) = menu.get_action_availability(feed_index).unwrap();
+        assert!(feed_available, "Feed should be available regardless of energy level");
+    }
+
+    #[test]
+    fn test_task_72_stat_maximum_action_availability() {
+        // **Task 72 Test**
+        // Test that actions are disabled when relevant stats are at maximum
+
+        let area = Rect::new(0, 0, 40, 15);
+        let mut menu = ActionMenu::new(area);
+
+        // Test pet with full hunger
+        let full_hunger_pet = create_test_pet_with_stats(80, 100, 80, 60, 40);
+        menu.update_action_availability(&full_hunger_pet);
+
+        let feed_index = menu.actions.iter().position(|&a| a == PlayerAction::Feed).unwrap();
+        let (feed_available, feed_status) = menu.get_action_availability(feed_index).unwrap();
+        assert!(!feed_available, "Feed should be disabled when hunger is at maximum");
+        assert!(feed_status.to_lowercase().contains("hunger") || feed_status.to_lowercase().contains("not hungry"),
+                "Feed status should mention hunger: {}", feed_status);
+
+        // Test pet with maximum cleanliness
+        let perfectly_clean_pet = create_test_pet_with_stats(80, 50, 80, 60, 100);
+        menu.update_action_availability(&perfectly_clean_pet);
+
+        let clean_index = menu.actions.iter().position(|&a| a == PlayerAction::Clean).unwrap();
+        let (clean_available, clean_status) = menu.get_action_availability(clean_index).unwrap();
+        assert!(!clean_available, "Clean should be disabled when cleanliness is at maximum");
+        assert!(clean_status.to_lowercase().contains("clean") || clean_status.to_lowercase().contains("perfect"),
+                "Clean status should mention cleanliness: {}", clean_status);
+    }
+
+    #[test]
+    fn test_task_72_sleeping_state_action_availability() {
+        // **Task 72 Test**
+        // Test that all actions are disabled when pet is sleeping
+
+        let area = Rect::new(0, 0, 40, 15);
+        let mut menu = ActionMenu::new(area);
+
+        // Create sleeping pet
+        let mut sleeping_pet = create_test_pet_with_stats(80, 50, 30, 60, 40);
+        sleeping_pet.is_sleeping = true;
+
+        menu.update_action_availability(&sleeping_pet);
+
+        // All actions should be disabled when pet is sleeping
+        for i in 0..menu.actions.len() {
+            let (is_available, status_msg) = menu.get_action_availability(i).unwrap();
+            assert!(!is_available, "Action {} should be disabled when pet is sleeping", i);
+            assert!(status_msg.to_lowercase().contains("sleep"),
+                    "Status should mention sleeping: {}", status_msg);
+        }
+    }
+
+    #[test]
+    fn test_task_72_visual_indicators_integration_with_existing_functionality() {
+        // **Task 72 Test**
+        // Test that visual indicators don't break existing functionality
+
+        let area = Rect::new(0, 0, 40, 15);
+        let mut menu = ActionMenu::new(area);
+
+        // Test that navigation still works
+        menu.select_next();
+        assert_eq!(menu.get_selected_index(), 1, "Navigation should still work with visual indicators");
+
+        // Test that action retrieval still works
+        assert_eq!(menu.get_selected_action(), Some(PlayerAction::Play));
+
+        // Test that descriptions still work
+        let description = menu.get_selected_action_description();
+        assert!(!description.is_empty(), "Action descriptions should still work");
+
+        // Test that area management still works
+        let new_area = Rect::new(10, 10, 50, 20);
+        menu.update_area(new_area);
+        assert_eq!(menu.get_area(), new_area, "Area updates should still work");
+
+        // Test that display capability checking still works
+        assert!(menu.can_display_all_actions(), "Display capability checking should still work");
     }
 }
