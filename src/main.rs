@@ -10,13 +10,6 @@ use std::thread;
 use std::io::{self, Write};
 
 use crossterm::event::KeyCode;
-use ratatui::{
-    layout::{Constraint, Direction, Layout},
-    style::{Color, Style},
-    text::{Line, Span, Text},
-    widgets::{Block, Borders, Paragraph},
-    Frame,
-};
 
 mod evolution;
 mod pet;
@@ -24,9 +17,12 @@ mod save;
 mod sprites;
 mod actions;
 mod terminal;
+mod ui;
+mod input;
 
 use pet::Pet;
 use save::{SaveData, SaveError};
+use ui::DisplayManager;
 
 /// Global flag to indicate when the application should shut down
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -140,10 +136,32 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
     // Initialize terminal
     let mut terminal = terminal::init_tui()?;
 
+    // Create display manager for real-time UI updates
+    let mut display_manager = DisplayManager::new();
+
+    // Track last update time for pet stats
+    let mut last_pet_update = std::time::Instant::now();
+    let pet_update_interval = Duration::from_secs(5); // Update every 5 seconds
+
     // Main TUI event loop
     loop {
-        // Draw the UI
-        terminal.draw(|f| draw_ui(f, save_data))?;
+        // Update pet stats periodically
+        let now = std::time::Instant::now();
+        if now.duration_since(last_pet_update) >= pet_update_interval {
+            // Update pet with 5 seconds elapsed (convert to hours)
+            save_data.pet.update(5.0 / 3600.0);
+            save_data.pet_state = save_data.pet.calculate_state();
+            save_data.update_timestamp();
+            last_pet_update = now;
+        }
+
+        // Check if display needs updating based on pet state changes
+        let _needs_update = display_manager.needs_update(&save_data.pet);
+
+        // Draw the UI using DisplayManager
+        terminal.draw(|f| {
+            display_manager.render_display(f, save_data);
+        })?;
 
         // Handle events with timeout
         if terminal::has_event()? {
@@ -156,18 +174,23 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
                 match key {
                     KeyCode::Char('1') => {
                         // Feed action placeholder - will be implemented in later tasks
+                        display_manager.force_refresh();
                     }
                     KeyCode::Char('2') => {
                         // Play action placeholder - will be implemented in later tasks
+                        display_manager.force_refresh();
                     }
                     KeyCode::Char('3') => {
                         // Train action placeholder - will be implemented in later tasks
+                        display_manager.force_refresh();
                     }
                     KeyCode::Char('4') => {
                         // Clean action placeholder - will be implemented in later tasks
+                        display_manager.force_refresh();
                     }
                     KeyCode::Char('5') => {
                         // Sleep action placeholder - will be implemented in later tasks
+                        display_manager.force_refresh();
                     }
                     _ => {}
                 }
@@ -176,22 +199,6 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
 
         // Update pet periodically (every ~100ms for smooth updates)
         thread::sleep(Duration::from_millis(100));
-
-        // Update pet stats every few seconds (simulate real-time decay)
-        static mut LAST_UPDATE: u64 = 0;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
-
-        unsafe {
-            if now - LAST_UPDATE >= 5 { // Update every 5 seconds
-                save_data.pet.update(5.0 / 3600.0); // 5 seconds in hours
-                save_data.pet_state = save_data.pet.calculate_state();
-                save_data.update_timestamp();
-                LAST_UPDATE = now;
-            }
-        }
 
         // Check for shutdown signal
         if SHUTDOWN.load(Ordering::Relaxed) {
@@ -204,75 +211,6 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
     Ok(())
 }
 
-/// Draw the basic TUI interface
-fn draw_ui(f: &mut Frame, save_data: &SaveData) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .margin(1)
-        .constraints([
-            Constraint::Length(3), // Title
-            Constraint::Length(8), // Pet display area
-            Constraint::Min(5),    // Stats area
-            Constraint::Length(5), // Actions area
-        ])
-        .split(f.size());
-
-    // Title
-    let title = Paragraph::new("DigiPet - Virtual Pet TUI Application")
-        .style(Style::default().fg(Color::Cyan))
-        .block(Block::default().borders(Borders::ALL));
-    f.render_widget(title, chunks[0]);
-
-    // Pet display area (placeholder for sprite)
-    let pet_display = Paragraph::new(format!(
-        "   Pet Status: {:?}\n   Evolution: {:?}\n\n   [Pet Sprite Will Go Here]",
-        save_data.pet_state,
-        save_data.pet.evolution_stage
-    ))
-    .style(Style::default().fg(Color::Green))
-    .block(Block::default().borders(Borders::ALL).title("Pet"));
-    f.render_widget(pet_display, chunks[1]);
-
-    // Stats area
-    let stats_text = vec![
-        Line::from(vec![
-            Span::raw("Health: "),
-            Span::styled(format!("{}/100", save_data.pet.health), Style::default().fg(Color::Red)),
-        ]),
-        Line::from(vec![
-            Span::raw("Happiness: "),
-            Span::styled(format!("{}/100", save_data.pet.happiness), Style::default().fg(Color::Yellow)),
-        ]),
-        Line::from(vec![
-            Span::raw("Hunger: "),
-            Span::styled(format!("{}/100", save_data.pet.hunger), Style::default().fg(Color::Blue)),
-        ]),
-        Line::from(vec![
-            Span::raw("Energy: "),
-            Span::styled(format!("{}/100", save_data.pet.energy), Style::default().fg(Color::Magenta)),
-        ]),
-        Line::from(vec![
-            Span::raw("Cleanliness: "),
-            Span::styled(format!("{}/100", save_data.pet.cleanliness), Style::default().fg(Color::Cyan)),
-        ]),
-        Line::from(vec![
-            Span::raw("Evolution Points: "),
-            Span::styled(format!("{}", save_data.pet.evolution_points), Style::default().fg(Color::White)),
-        ]),
-    ];
-
-    let stats = Paragraph::new(Text::from(stats_text))
-        .block(Block::default().borders(Borders::ALL).title("Stats"));
-    f.render_widget(stats, chunks[2]);
-
-    // Actions area
-    let actions = Paragraph::new(
-        "Actions (Coming Soon):\n1. Feed  2. Play  3. Train  4. Clean  5. Sleep\n\nPress 'q' or ESC to quit"
-    )
-    .style(Style::default().fg(Color::White))
-    .block(Block::default().borders(Borders::ALL).title("Actions"));
-    f.render_widget(actions, chunks[3]);
-}
 
 /// Save pet state when application exits
 fn save_pet_on_exit(save_data: &SaveData) -> Result<(), SaveError> {
@@ -857,5 +795,158 @@ mod tests {
         if test_save_path.exists() {
             std::fs::remove_file(&test_save_path).unwrap();
         }
+    }
+
+    // Task 82: Integration tests for TUI with pet system
+
+    #[test]
+    fn test_task82_ui_displays_and_updates_pet_state() {
+        // Test: "UI correctly displays and updates pet state, stats, and evolution stage"
+        let mut pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        // Create display manager for TUI integration with fast refresh for testing
+        let mut display_manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+
+        // Test 1: UI should initially need update to display current pet state
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should initially display current pet state");
+
+        // Test 2: Change pet stats and verify UI detects the change
+        save_data.pet.set_health(30);
+        save_data.pet.set_happiness(25);
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        // Small delay to ensure refresh interval allows update
+        std::thread::sleep(Duration::from_millis(10));
+
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should update when pet stats change");
+
+        // Test 3: Change evolution stage and verify UI detects the change
+        save_data.pet.evolution_points = 100;
+        save_data.pet.evolution_stage = crate::evolution::EvolutionStage::Baby;
+
+        std::thread::sleep(Duration::from_millis(10));
+
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should update when evolution stage changes");
+
+        // Test 4: Verify the display manager properly tracks changes
+        let stats = display_manager.get_stats();
+        assert!(stats.has_previous_snapshot,
+                "Display manager should maintain pet state tracking for updates");
+    }
+
+    #[test]
+    fn test_task82_tui_integration_comprehensive() {
+        // Test: "UI correctly displays and updates pet state, stats, and evolution stage"
+        // Comprehensive integration test for Task 82 acceptance criteria
+
+        let mut pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        // Create display manager with fast refresh for testing
+        let mut display_manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+
+        // Store initial values for comparison
+        let initial_health = save_data.pet.health;
+        let initial_happiness = save_data.pet.happiness;
+        let initial_evolution_stage = save_data.pet.evolution_stage;
+
+        // Test: UI displays current pet state correctly
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should display current pet state on first update");
+
+        // Test: UI updates when stats change
+        save_data.pet.update(1.0); // Apply 1 hour of decay
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        std::thread::sleep(Duration::from_millis(10));
+
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should update automatically when pet stats change due to time decay");
+
+        // Verify stats have actually changed
+        assert!(save_data.pet.health < initial_health,
+                "Pet health should have decayed");
+        assert!(save_data.pet.happiness < initial_happiness,
+                "Pet happiness should have decayed");
+
+        // Test: UI updates when evolution stage changes
+        save_data.pet.evolution_stage = crate::evolution::EvolutionStage::Child;
+        save_data.pet.evolution_points = 50;
+
+        std::thread::sleep(Duration::from_millis(10));
+
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should update when evolution stage changes");
+
+        assert_ne!(save_data.pet.evolution_stage, initial_evolution_stage,
+                   "Evolution stage should have changed");
+
+        // Test: UI integration with real-time system
+        std::thread::sleep(Duration::from_millis(10));
+        save_data.pet.adjust_energy(-10);
+        save_data.pet.adjust_cleanliness(-15);
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        assert!(display_manager.needs_update(&save_data.pet),
+                "UI should continue updating as pet state changes");
+
+        // Verify the display manager maintains proper state tracking
+        let final_stats = display_manager.get_stats();
+        assert!(final_stats.has_previous_snapshot,
+                "Display manager should maintain state tracking throughout integration");
+    }
+
+    #[test]
+    fn test_task82_tui_real_time_integration_with_display_manager() {
+        // Test the actual TUI integration pattern used in run_tui_mode
+        let mut pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        // Create display manager as used in run_tui_mode
+        let mut display_manager = DisplayManager::new();
+
+        // Simulate the TUI loop pattern with pet updates
+        let start_time = std::time::Instant::now();
+        let pet_update_interval = Duration::from_millis(50); // Faster for testing
+        let mut last_pet_update = start_time;
+
+        // Simulate several TUI loop iterations
+        for _iteration in 0..5 {
+            // Simulate periodic pet updates (as in run_tui_mode)
+            let now = std::time::Instant::now();
+            if now.duration_since(last_pet_update) >= pet_update_interval {
+                // Update pet with small decay (simulate time passing)
+                save_data.pet.update(0.01); // Small time increment
+                save_data.pet_state = save_data.pet.calculate_state();
+                save_data.update_timestamp();
+                last_pet_update = now;
+            }
+
+            // Check if display needs updating (as in TUI loop)
+            let needs_update = display_manager.needs_update(&save_data.pet);
+
+            // In real TUI, we'd call render here
+            // For test, we just verify the detection works
+            if needs_update {
+                // This simulates successful UI update
+                let stats = display_manager.get_stats();
+                assert!(stats.has_previous_snapshot || stats.needs_refresh,
+                        "Display manager should properly track update needs");
+            }
+
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        // Verify the integration worked over multiple iterations
+        let final_stats = display_manager.get_stats();
+        assert!(final_stats.has_previous_snapshot,
+                "TUI integration should maintain proper state tracking over time");
     }
 }

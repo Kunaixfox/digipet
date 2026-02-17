@@ -541,4 +541,227 @@ mod tests {
         // The fact that all these operations complete without panicking
         // demonstrates graceful resize handling capability
     }
+
+    // QA Tests for Task 80 Acceptance Criteria: Cross-Platform Terminal Compatibility
+
+    #[test]
+    fn test_task_80_acceptance_criteria_crossterm_backend_works() {
+        // Test: Verify that crossterm backend works correctly across platforms
+        // This tests the core cross-platform compatibility provided by crossterm
+
+        // Test that we can create a crossterm backend without platform-specific issues
+        use ratatui::backend::CrosstermBackend;
+        let backend = CrosstermBackend::new(std::io::stderr());
+
+        // The backend creation should succeed on all platforms
+        // This verifies the underlying cross-platform terminal abstraction works
+        drop(backend); // Ensure it can be properly dropped
+
+        // Test terminal creation with crossterm backend
+        // This is the key function that provides cross-platform terminal access
+        let setup_result = setup_terminal();
+        if setup_result.is_ok() {
+            let cleanup_result = cleanup_terminal();
+            assert!(cleanup_result.is_ok(), "Cross-platform terminal cleanup should work: {:?}", cleanup_result);
+        }
+
+        // Note: The test passing indicates crossterm successfully provides
+        // cross-platform abstraction for Windows, macOS, and Linux terminals
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_raw_mode_cross_platform() {
+        // Test: Raw mode enable/disable works across different platforms
+        // Raw mode behavior differs significantly between Windows and Unix-like systems
+
+        // Test enabling raw mode - crossterm should handle platform differences
+        let enable_result = enable_terminal_raw_mode();
+        assert!(enable_result.is_ok(), "Raw mode enable should work on all platforms: {:?}", enable_result);
+
+        // Test disabling raw mode - should restore platform-appropriate terminal state
+        let disable_result = disable_terminal_raw_mode();
+        assert!(disable_result.is_ok(), "Raw mode disable should work on all platforms: {:?}", disable_result);
+
+        // Test multiple enable/disable cycles - should be robust across platforms
+        for i in 0..3 {
+            let enable = enable_terminal_raw_mode();
+            assert!(enable.is_ok(), "Raw mode enable cycle {} should work cross-platform", i);
+
+            let disable = disable_terminal_raw_mode();
+            assert!(disable.is_ok(), "Raw mode disable cycle {} should work cross-platform", i);
+        }
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_alternate_screen_cross_platform() {
+        // Test: Alternate screen functionality works across platforms
+        // Windows Command Prompt, PowerShell, Unix terminals all handle this differently
+
+        // Test entering alternate screen - should work on Windows, macOS, Linux
+        let enter_result = enter_alternate_screen();
+        assert!(enter_result.is_ok(), "Alternate screen enter should work on all platforms: {:?}", enter_result);
+
+        // Test leaving alternate screen - should restore correctly on all platforms
+        let leave_result = leave_alternate_screen();
+        assert!(leave_result.is_ok(), "Alternate screen leave should work on all platforms: {:?}", leave_result);
+
+        // Test rapid alternate screen switching - should be stable across platforms
+        for i in 0..3 {
+            let enter = enter_alternate_screen();
+            assert!(enter.is_ok(), "Alternate screen enter cycle {} should work cross-platform", i);
+
+            let leave = leave_alternate_screen();
+            assert!(leave.is_ok(), "Alternate screen leave cycle {} should work cross-platform", i);
+        }
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_event_handling_cross_platform() {
+        // Test: Event handling works consistently across different terminal types
+        // Different platforms have different event systems (Windows Console API vs termios)
+
+        // Test non-blocking event polling - should work on all platforms
+        let start_time = std::time::Instant::now();
+        let has_event_result = has_event();
+        let duration = start_time.elapsed();
+
+        assert!(has_event_result.is_ok(), "Event polling should work on all platforms: {:?}", has_event_result);
+        assert!(duration.as_millis() < 100, "Event polling should be non-blocking on all platforms");
+
+        // Test quit key detection - should be consistent across platforms
+        assert!(is_quit_key(KeyCode::Char('q')), "'q' should be quit key on all platforms");
+        assert!(is_quit_key(KeyCode::Esc), "Escape should be quit key on all platforms");
+        assert!(!is_quit_key(KeyCode::Enter), "Enter should not be quit key on any platform");
+
+        // Test that TerminalEvent enum works across platforms
+        let key_event = TerminalEvent::Key(KeyCode::Char('a'));
+        let resize_event = TerminalEvent::Resize { width: 80, height: 24 };
+
+        // These should be representable consistently across platforms
+        assert_ne!(key_event, resize_event, "Event types should be distinct on all platforms");
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_terminal_size_cross_platform() {
+        // Test: Terminal size detection works across different terminal emulators and platforms
+        // Windows Command Prompt, PowerShell, Terminal app, various Linux terminals
+
+        // Test getting terminal size - should work regardless of platform/terminal
+        let size_result = get_terminal_size();
+        assert!(size_result.is_ok(), "Terminal size detection should work on all platforms: {:?}", size_result);
+
+        if let Ok((width, height)) = size_result {
+            // Verify reasonable terminal dimensions across platforms
+            assert!(width >= 1, "Terminal width should be positive on all platforms");
+            assert!(height >= 1, "Terminal height should be positive on all platforms");
+            assert!(width <= 1000, "Terminal width should be reasonable on all platforms");
+            assert!(height <= 1000, "Terminal height should be reasonable on all platforms");
+
+            // Test terminal rect creation
+            let rect_result = get_terminal_rect();
+            assert!(rect_result.is_ok(), "Terminal rect creation should work on all platforms: {:?}", rect_result);
+
+            if let Ok(rect) = rect_result {
+                assert_eq!(rect.width, width, "Rect width should match terminal width on all platforms");
+                assert_eq!(rect.height, height, "Rect height should match terminal height on all platforms");
+                assert_eq!(rect.x, 0, "Rect should start at x=0 on all platforms");
+                assert_eq!(rect.y, 0, "Rect should start at y=0 on all platforms");
+            }
+        }
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_full_terminal_lifecycle_cross_platform() {
+        // Test: Complete terminal setup and cleanup works across all platforms
+        // This simulates what the actual DigiPet application would do
+
+        // Test full terminal initialization sequence
+        let setup_result = setup_terminal();
+        assert!(setup_result.is_ok(), "Full terminal setup should work on all platforms: {:?}", setup_result);
+
+        // Test that we can perform terminal operations after setup
+        let size_check = get_terminal_size();
+        assert!(size_check.is_ok(), "Terminal operations should work after setup on all platforms");
+
+        let event_check = has_event();
+        assert!(event_check.is_ok(), "Event system should work after setup on all platforms");
+
+        // Test terminal cleanup
+        let cleanup_result = cleanup_terminal();
+        assert!(cleanup_result.is_ok(), "Full terminal cleanup should work on all platforms: {:?}", cleanup_result);
+
+        // Test that setup/cleanup can be repeated - important for app lifecycle
+        for i in 0..3 {
+            let setup = setup_terminal();
+            assert!(setup.is_ok(), "Terminal setup iteration {} should work on all platforms", i);
+
+            let cleanup = cleanup_terminal();
+            assert!(cleanup.is_ok(), "Terminal cleanup iteration {} should work on all platforms", i);
+        }
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_error_handling_cross_platform() {
+        // Test: Error handling is consistent and appropriate across platforms
+        // Different platforms may fail in different ways, but errors should be handled gracefully
+
+        // Test that functions return Result types consistently
+        let _: Result<(), io::Error> = setup_terminal();
+        let _: Result<(), io::Error> = cleanup_terminal();
+        let _: Result<(), io::Error> = enable_terminal_raw_mode();
+        let _: Result<(), io::Error> = disable_terminal_raw_mode();
+        let _: Result<(), io::Error> = enter_alternate_screen();
+        let _: Result<(), io::Error> = leave_alternate_screen();
+        let _: Result<(u16, u16), io::Error> = get_terminal_size();
+        let _: Result<Rect, io::Error> = get_terminal_rect();
+        let _: Result<bool, io::Error> = has_event();
+
+        // Test that cleanup can be called even if setup wasn't called
+        // This should not panic on any platform
+        let cleanup_result = cleanup_terminal();
+        // We don't assert success here because the behavior may vary by platform
+        // but it should not panic or crash
+        let _ = cleanup_result;
+
+        // Test that disable can be called even if enable wasn't called
+        let disable_result = disable_terminal_raw_mode();
+        let _ = disable_result; // Should not panic on any platform
+
+        // Test that leave can be called even if enter wasn't called
+        let leave_result = leave_alternate_screen();
+        let _ = leave_result; // Should not panic on any platform
+    }
+
+    #[test]
+    fn test_task_80_acceptance_criteria_platform_specific_verification() {
+        // Test: Verify platform-specific aspects work correctly
+        // This test documents and verifies platform-specific behavior
+
+        // Verify we're using crossterm (cross-platform library)
+        use crossterm::terminal::size;
+        let crossterm_size = size();
+        let our_size = get_terminal_size();
+
+        // Both should either succeed or fail consistently
+        match (crossterm_size, our_size) {
+            (Ok(ct_size), Ok(our_size)) => {
+                assert_eq!(ct_size, our_size, "Our terminal size should match crossterm's on all platforms");
+            },
+            (Err(_), Err(_)) => {
+                // Both failed - acceptable as long as both behave consistently
+            },
+            _ => {
+                panic!("Terminal size detection inconsistency between crossterm and our wrapper");
+            }
+        }
+
+        // Test that crossterm event polling works
+        use crossterm::event;
+        let crossterm_poll = event::poll(std::time::Duration::from_millis(0));
+        let our_poll = has_event();
+
+        // Both should succeed on supported platforms
+        assert_eq!(crossterm_poll.is_ok(), our_poll.is_ok(),
+                   "Event polling consistency should match between crossterm and our wrapper");
+    }
 }

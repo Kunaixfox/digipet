@@ -267,7 +267,7 @@ impl DisplayManager {
     /// This renders all UI components with the current pet state.
     /// The layout is similar to the main.rs draw_ui function but uses
     /// the proper UI components.
-    fn render_display(&self, frame: &mut Frame, save_data: &SaveData) {
+    pub fn render_display(&self, frame: &mut Frame, save_data: &SaveData) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .margin(1)

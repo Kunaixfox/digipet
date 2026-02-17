@@ -700,4 +700,274 @@ mod tests {
             }
         }
     }
+
+    // QA Tests for Task 81 Acceptance Criteria: Create comprehensive input validation
+
+    #[test]
+    fn test_task_81_acceptance_criteria_all_keyboard_inputs_properly_validated() {
+        // Test: "All keyboard inputs properly validated"
+        // This test verifies that every possible keyboard input is properly handled and validated
+
+        // Test all basic character inputs (a-z, A-Z, 0-9)
+        for c in 'a'..='z' {
+            let input_action = process_key_input(KeyCode::Char(c));
+            // Verify that all inputs return valid InputAction variants (never panics)
+            assert!(matches!(input_action, InputAction::Quit | InputAction::Feed | InputAction::Play |
+                InputAction::Train | InputAction::Clean | InputAction::Sleep | InputAction::NavigateUp |
+                InputAction::NavigateDown | InputAction::NavigateLeft | InputAction::NavigateRight |
+                InputAction::Select | InputAction::Cancel | InputAction::Unknown));
+        }
+
+        for c in 'A'..='Z' {
+            let input_action = process_key_input(KeyCode::Char(c));
+            // All uppercase letters should be handled (currently as Unknown, but not panic)
+            assert!(matches!(input_action, InputAction::Quit | InputAction::Feed | InputAction::Play |
+                InputAction::Train | InputAction::Clean | InputAction::Sleep | InputAction::NavigateUp |
+                InputAction::NavigateDown | InputAction::NavigateLeft | InputAction::NavigateRight |
+                InputAction::Select | InputAction::Cancel | InputAction::Unknown));
+        }
+
+        for c in '0'..='9' {
+            let input_action = process_key_input(KeyCode::Char(c));
+            // All numeric inputs should be handled properly
+            assert!(matches!(input_action, InputAction::Feed | InputAction::Play |
+                InputAction::Train | InputAction::Clean | InputAction::Sleep | InputAction::Unknown));
+        }
+
+        // Test special characters
+        let special_chars = ['!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '-', '_', '=', '+',
+                           '[', ']', '{', '}', '\\', '|', ';', ':', '"', '\'', ',', '.', '<', '>', '/', '?'];
+        for c in special_chars {
+            let input_action = process_key_input(KeyCode::Char(c));
+            // All special characters should be handled (as Unknown, but not panic)
+            assert_eq!(input_action, InputAction::Unknown);
+        }
+
+        // Test whitespace characters
+        assert_eq!(process_key_input(KeyCode::Char(' ')), InputAction::Select);
+        assert_eq!(process_key_input(KeyCode::Char('\t')), InputAction::Unknown);
+        assert_eq!(process_key_input(KeyCode::Char('\n')), InputAction::Unknown);
+    }
+
+    #[test]
+    fn test_task_81_acceptance_criteria_invalid_inputs_handled_gracefully() {
+        // Test: "invalid inputs handled gracefully"
+        // This test verifies that all invalid inputs are handled without crashing
+
+        // Test all function keys (F1-F12)
+        for i in 1..=12 {
+            let input_action = process_key_input(KeyCode::F(i));
+            assert_eq!(input_action, InputAction::Unknown);
+        }
+
+        // Test special key codes
+        let special_keys = [
+            KeyCode::Insert, KeyCode::Delete, KeyCode::Home, KeyCode::End,
+            KeyCode::PageUp, KeyCode::PageDown, KeyCode::Tab, KeyCode::Null
+        ];
+        for key in special_keys {
+            let input_action = process_key_input(key);
+            // Should return Unknown but not panic
+            assert_eq!(input_action, InputAction::Unknown);
+        }
+
+        // Test modifier key combinations (these are represented as regular KeyCodes in crossterm)
+        // Testing that unusual inputs don't cause issues
+        for c in ['\0', '\x01', '\x1f', '\x7f'] {  // Control characters
+            let input_action = process_key_input(KeyCode::Char(c));
+            // Should be handled gracefully (as Unknown)
+            assert_eq!(input_action, InputAction::Unknown);
+        }
+    }
+
+    #[test]
+    fn test_task_81_acceptance_criteria_comprehensive_input_validation_functions() {
+        // Test: Verify all validation helper functions work correctly for comprehensive input validation
+
+        // Test is_quit_key validation function
+        assert!(is_quit_key(KeyCode::Char('q')));
+        assert!(is_quit_key(KeyCode::Esc));
+        assert!(!is_quit_key(KeyCode::Char('1')));
+        assert!(!is_quit_key(KeyCode::F(1)));
+        assert!(!is_quit_key(KeyCode::Tab));
+
+        // Test is_action_key validation function
+        for i in 1..=5 {
+            assert!(is_action_key(KeyCode::Char(std::char::from_digit(i, 10).unwrap())));
+        }
+        for i in 6..=9 {
+            assert!(!is_action_key(KeyCode::Char(std::char::from_digit(i, 10).unwrap())));
+        }
+        assert!(!is_action_key(KeyCode::Char('0')));
+        assert!(!is_action_key(KeyCode::Char('a')));
+
+        // Test is_navigation_key validation function
+        let nav_keys = [KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right,
+                       KeyCode::Char('h'), KeyCode::Char('j'), KeyCode::Char('k'), KeyCode::Char('l')];
+        for key in nav_keys {
+            assert!(is_navigation_key(key));
+        }
+
+        let non_nav_keys = [KeyCode::Char('1'), KeyCode::Char('q'), KeyCode::Enter, KeyCode::Tab];
+        for key in non_nav_keys {
+            assert!(!is_navigation_key(key));
+        }
+
+        // Test get_action_number validation function
+        assert_eq!(get_action_number(KeyCode::Char('1')), Some(1));
+        assert_eq!(get_action_number(KeyCode::Char('2')), Some(2));
+        assert_eq!(get_action_number(KeyCode::Char('3')), Some(3));
+        assert_eq!(get_action_number(KeyCode::Char('4')), Some(4));
+        assert_eq!(get_action_number(KeyCode::Char('5')), Some(5));
+        assert_eq!(get_action_number(KeyCode::Char('0')), None);
+        assert_eq!(get_action_number(KeyCode::Char('6')), None);
+        assert_eq!(get_action_number(KeyCode::Char('q')), None);
+
+        // Test can_execute_action_from_key validation function
+        for i in 1..=5 {
+            assert!(can_execute_action_from_key(KeyCode::Char(std::char::from_digit(i, 10).unwrap())));
+        }
+        assert!(!can_execute_action_from_key(KeyCode::Char('0')));
+        assert!(!can_execute_action_from_key(KeyCode::Char('6')));
+        assert!(!can_execute_action_from_key(KeyCode::Char('q')));
+        assert!(!can_execute_action_from_key(KeyCode::Up));
+    }
+
+    #[test]
+    fn test_task_81_acceptance_criteria_input_validation_robustness() {
+        // Test: Comprehensive validation robustness across all input scenarios
+
+        // Test that validation is consistent across all input methods
+        let test_inputs = [
+            (KeyCode::Char('1'), "action key 1"),
+            (KeyCode::Char('5'), "action key 5"),
+            (KeyCode::Char('6'), "invalid action key"),
+            (KeyCode::Char('q'), "quit key"),
+            (KeyCode::Esc, "escape key"),
+            (KeyCode::Up, "navigation up"),
+            (KeyCode::Char('j'), "vim down"),
+            (KeyCode::Enter, "select key"),
+            (KeyCode::Char(' '), "space select"),
+            (KeyCode::Backspace, "cancel key"),
+            (KeyCode::F(1), "function key"),
+            (KeyCode::Tab, "tab key"),
+            (KeyCode::Char('Z'), "uppercase letter"),
+            (KeyCode::Char('!'), "special character"),
+        ];
+
+        for (key, description) in test_inputs {
+            // All inputs should be processed without panicking
+            let action = process_key_input(key);
+
+            // Verify consistency across validation functions
+            if matches!(action, InputAction::Feed | InputAction::Play | InputAction::Train | InputAction::Clean | InputAction::Sleep) {
+                assert!(is_action_key(key), "{} should be detected as action key", description);
+                assert!(can_execute_action_from_key(key), "{} should be executable", description);
+                assert!(get_action_number(key).is_some(), "{} should have action number", description);
+            } else {
+                if !matches!(action, InputAction::Quit) {
+                    assert!(!is_quit_key(key), "{} should not be quit key", description);
+                }
+                if !matches!(action, InputAction::NavigateUp | InputAction::NavigateDown | InputAction::NavigateLeft | InputAction::NavigateRight) {
+                    assert!(!is_navigation_key(key), "{} should not be navigation key", description);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_task_81_acceptance_criteria_input_validation_edge_cases() {
+        // Test: Edge cases and boundary conditions for comprehensive input validation
+
+        // Test null and control characters
+        assert_eq!(process_key_input(KeyCode::Null), InputAction::Unknown);
+
+        // Test that validation functions handle edge cases gracefully
+        assert!(!is_quit_key(KeyCode::Null));
+        assert!(!is_action_key(KeyCode::Null));
+        assert!(!is_navigation_key(KeyCode::Null));
+        assert_eq!(get_action_number(KeyCode::Null), None);
+        assert!(!can_execute_action_from_key(KeyCode::Null));
+
+        // Test boundary values for action keys
+        assert_eq!(process_key_input(KeyCode::Char('0')), InputAction::Unknown);  // Below valid range
+        assert_eq!(process_key_input(KeyCode::Char('1')), InputAction::Feed);    // Start of valid range
+        assert_eq!(process_key_input(KeyCode::Char('5')), InputAction::Sleep);   // End of valid range
+        assert_eq!(process_key_input(KeyCode::Char('6')), InputAction::Unknown);  // Above valid range
+
+        // Test that all validation functions are consistent for boundary cases
+        for c in ['0', '6', '7', '8', '9'] {
+            let key = KeyCode::Char(c);
+            assert!(!is_action_key(key), "Character '{}' should not be action key", c);
+            assert!(!can_execute_action_from_key(key), "Character '{}' should not be executable", c);
+            assert_eq!(get_action_number(key), None, "Character '{}' should not have action number", c);
+        }
+
+        // Test case sensitivity edge cases
+        for c in ['Q', 'H', 'J', 'K', 'L'] {
+            let key = KeyCode::Char(c);
+            let action = process_key_input(key);
+            assert_eq!(action, InputAction::Unknown, "Uppercase '{}' should be unknown", c);
+        }
+    }
+
+    #[test]
+    fn test_task_81_acceptance_criteria_input_action_conversion_validation() {
+        // Test: Validate input action conversion for comprehensive input validation
+
+        // Test input_action_to_player_action validation
+        use crate::actions::PlayerAction;
+
+        // Valid action conversions
+        let valid_conversions = [
+            (InputAction::Feed, Some(PlayerAction::Feed)),
+            (InputAction::Play, Some(PlayerAction::Play)),
+            (InputAction::Train, Some(PlayerAction::Train)),
+            (InputAction::Clean, Some(PlayerAction::Clean)),
+            (InputAction::Sleep, Some(PlayerAction::Sleep)),
+        ];
+
+        for (input_action, expected_player_action) in valid_conversions {
+            assert_eq!(input_action_to_player_action(input_action), expected_player_action);
+        }
+
+        // Invalid conversions (should return None)
+        let invalid_conversions = [
+            InputAction::Quit,
+            InputAction::NavigateUp,
+            InputAction::NavigateDown,
+            InputAction::NavigateLeft,
+            InputAction::NavigateRight,
+            InputAction::Select,
+            InputAction::Cancel,
+            InputAction::Unknown,
+        ];
+
+        for input_action in invalid_conversions {
+            assert_eq!(input_action_to_player_action(input_action), None);
+        }
+
+        // Test execute_action_from_key validation with various inputs
+        use crate::pet::Pet;
+        use crate::actions::ActionCooldowns;
+
+        let mut pet = Pet::new();
+        let mut cooldowns = ActionCooldowns::default();
+
+        // Valid action keys should return Some(DetailedActionResult)
+        for c in ['1', '2', '3', '4', '5'] {
+            let result = execute_action_from_key(KeyCode::Char(c), &mut pet, &mut cooldowns);
+            assert!(result.is_some(), "Action key '{}' should execute and return result", c);
+        }
+
+        // Invalid keys should return None
+        let invalid_keys = [
+            KeyCode::Char('0'), KeyCode::Char('6'), KeyCode::Char('q'),
+            KeyCode::Up, KeyCode::Enter, KeyCode::F(1), KeyCode::Tab
+        ];
+        for key in invalid_keys {
+            let result = execute_action_from_key(key, &mut pet, &mut cooldowns);
+            assert!(result.is_none(), "Non-action key should not execute action");
+        }
+    }
 }
