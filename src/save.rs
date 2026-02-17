@@ -1199,7 +1199,8 @@ mod tests {
                 "last_updated": "2026-02-17T00:00:00Z",
                 "evolution_stage": "Egg",
                 "birth_time": "2026-02-17T00:00:00Z",
-                "evolution_points": 0
+                "evolution_points": 0,
+                "is_sleeping": false
             },
             "pet_state": "Happy",
             "last_updated": "2026-02-17T00:00:00Z",
@@ -1984,7 +1985,8 @@ mod tests {
                 "last_updated": "{}",
                 "evolution_stage": "Adult",
                 "birth_time": "2026-02-16T00:00:00Z",
-                "evolution_points": 350
+                "evolution_points": 350,
+                "is_sleeping": false
             }},
             "pet_state": "Happy",
             "last_updated": "{}",
@@ -2235,7 +2237,8 @@ mod tests {
                 "last_updated": "{}",
                 "evolution_stage": "Baby",
                 "birth_time": "2026-02-16T10:00:00Z",
-                "evolution_points": 25
+                "evolution_points": 25,
+                "is_sleeping": false
             }},
             "pet_state": "Happy",
             "last_updated": "{}",
@@ -2426,7 +2429,8 @@ mod tests {
                 "last_updated": "{}",
                 "evolution_stage": "Adult",
                 "birth_time": "2026-02-16T00:00:00Z",
-                "evolution_points": 300
+                "evolution_points": 300,
+                "is_sleeping": false
             }},
             "pet_state": "Happy",
             "last_updated": "{}",
@@ -2466,7 +2470,8 @@ mod tests {
                 "last_updated": "{}",
                 "evolution_stage": "Adult",
                 "birth_time": "2026-02-16T00:00:00Z",
-                "evolution_points": 300
+                "evolution_points": 300,
+                "is_sleeping": false
             }},
             "pet_state": "Happy",
             "last_updated": "{}",
@@ -2662,7 +2667,8 @@ mod tests {
                 "last_updated": "2026-02-16T10:00:00Z",
                 "evolution_stage": "Egg",
                 "birth_time": "2026-02-16T09:00:00Z",
-                "evolution_points": 0
+                "evolution_points": 0,
+                "is_sleeping": false
             },
             "pet_state": "Happy",
             "last_updated": "2026-02-16T10:00:00Z",

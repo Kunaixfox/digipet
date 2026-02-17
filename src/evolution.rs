@@ -447,6 +447,7 @@ mod tests {
             evolution_stage,
             birth_time,
             evolution_points,
+            is_sleeping: false,
         }
     }
 
@@ -1365,6 +1366,7 @@ mod tests {
             evolution_stage: EvolutionStage::Child,
             birth_time,
             evolution_points: 60,
+            is_sleeping: false,
         };
 
         // Pet should meet Child -> Teen requirements (24 hours minimum age)
@@ -1404,6 +1406,7 @@ mod tests {
                 evolution_stage: stage,
                 birth_time,
                 evolution_points: 100, // Meets all point requirements
+                is_sleeping: false,
             };
 
             let age_hours = pet.age_in_hours();
@@ -1595,6 +1598,7 @@ mod tests {
                 evolution_stage: stage,
                 birth_time,
                 evolution_points: 0, // Meets requirement for Egg -> Baby
+                is_sleeping: false,
             };
 
             let age_hours = pet.age_in_hours();
@@ -1698,6 +1702,7 @@ mod task_27_notification_tests {
             evolution_stage,
             birth_time,
             evolution_points,
+            is_sleeping: false,
         }
     }
 
@@ -1913,6 +1918,7 @@ mod task_28_death_mechanics_tests {
             evolution_stage,
             birth_time,
             evolution_points,
+            is_sleeping: false,
         }
     }
 

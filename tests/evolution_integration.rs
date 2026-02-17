@@ -26,6 +26,7 @@ fn create_test_pet_with_evolution(stage: EvolutionStage, age_hours: i64, evoluti
         evolution_stage: stage,
         birth_time,
         evolution_points,
+        is_sleeping: false,
     }
 }
 
@@ -190,6 +191,7 @@ fn test_evolution_with_offline_time_processing() {
         evolution_stage: EvolutionStage::Egg,
         birth_time,
         evolution_points: 0,
+        is_sleeping: false,
     };
 
     let save_data = SaveData::new(pet.clone(), pet.calculate_state());

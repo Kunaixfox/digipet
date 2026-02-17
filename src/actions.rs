@@ -204,7 +204,9 @@ pub fn validate_action(action: PlayerAction, pet: &Pet) -> ActionValidationResul
 /// Validates if the pet can be fed
 /// Feed action is invalid when hunger is already at maximum (100)
 fn validate_feed_action(pet: &Pet) -> ActionValidationResult {
-    if pet.hunger >= 100 {
+    if pet.is_sleeping {
+        ActionValidationResult::Invalid("Pet is sleeping and cannot be fed".to_string())
+    } else if pet.hunger >= 100 {
         ActionValidationResult::Invalid("Pet is not hungry - hunger is already full".to_string())
     } else {
         ActionValidationResult::Valid
@@ -214,7 +216,9 @@ fn validate_feed_action(pet: &Pet) -> ActionValidationResult {
 /// Validates if the pet can play
 /// Play action is invalid when energy is too low (less than 15)
 fn validate_play_action(pet: &Pet) -> ActionValidationResult {
-    if pet.energy < 15 {
+    if pet.is_sleeping {
+        ActionValidationResult::Invalid("Pet is sleeping and cannot play".to_string())
+    } else if pet.energy < 15 {
         ActionValidationResult::Invalid("Pet is too tired to play - needs more energy".to_string())
     } else {
         ActionValidationResult::Valid
@@ -224,7 +228,9 @@ fn validate_play_action(pet: &Pet) -> ActionValidationResult {
 /// Validates if the pet can train
 /// Train action is invalid when energy is too low (less than 20)
 fn validate_train_action(pet: &Pet) -> ActionValidationResult {
-    if pet.energy < 20 {
+    if pet.is_sleeping {
+        ActionValidationResult::Invalid("Pet is sleeping and cannot train".to_string())
+    } else if pet.energy < 20 {
         ActionValidationResult::Invalid("Pet is too tired to train - needs more energy".to_string())
     } else {
         ActionValidationResult::Valid
@@ -234,7 +240,9 @@ fn validate_train_action(pet: &Pet) -> ActionValidationResult {
 /// Validates if the pet can be cleaned
 /// Clean action is invalid when cleanliness is already at maximum (100)
 fn validate_clean_action(pet: &Pet) -> ActionValidationResult {
-    if pet.cleanliness >= 100 {
+    if pet.is_sleeping {
+        ActionValidationResult::Invalid("Pet is sleeping and cannot be cleaned".to_string())
+    } else if pet.cleanliness >= 100 {
         ActionValidationResult::Invalid("Pet is already perfectly clean".to_string())
     } else {
         ActionValidationResult::Valid
@@ -244,7 +252,9 @@ fn validate_clean_action(pet: &Pet) -> ActionValidationResult {
 /// Validates if the pet can sleep
 /// Sleep action is invalid when energy is already at maximum (100)
 fn validate_sleep_action(pet: &Pet) -> ActionValidationResult {
-    if pet.energy >= 100 {
+    if pet.is_sleeping {
+        ActionValidationResult::Invalid("Pet is already sleeping".to_string())
+    } else if pet.energy >= 100 {
         ActionValidationResult::Invalid("Pet is already fully energized and doesn't need sleep".to_string())
     } else {
         ActionValidationResult::Valid
@@ -590,6 +600,54 @@ pub fn execute_clean_action_simple(pet: &mut Pet) -> Result<(), String> {
 
     // Apply cleanliness increase with bounds checking
     pet.cleanliness = std::cmp::min(100, pet.cleanliness + cleanliness_increase);
+
+    Ok(())
+}
+
+/// Main execution function for sleep action with cooldown tracking
+/// Sets the pet's sleeping state to true, transitioning pet to Sleeping state
+pub fn execute_sleep_action(pet: &mut Pet, cooldowns: &mut ActionCooldowns) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot make a dead pet sleep".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_sleep_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Sleep action is not valid").to_string());
+    }
+
+    // Check cooldown (sleep doesn't really need a cooldown, but we'll keep it consistent)
+    if cooldowns.is_on_cooldown(PlayerAction::Sleep, 1) {
+        return Err("Pet went to sleep recently - please wait before putting it to sleep again".to_string());
+    }
+
+    // Execute the action: set pet to sleeping state
+    pet.is_sleeping = true;
+
+    // Update cooldown (though sleeping typically doesn't have a short-term cooldown)
+    cooldowns.update_cooldown(PlayerAction::Sleep);
+
+    Ok(())
+}
+
+/// Simple execution of sleep action for QA tests
+/// This version is designed for testing and uses a simplified cooldown system
+pub fn execute_sleep_action_simple(pet: &mut Pet) -> Result<(), String> {
+    // Check if pet is dead
+    if pet.health == 0 {
+        return Err("Cannot make a dead pet sleep".to_string());
+    }
+
+    // Check validation first
+    let validation = validate_sleep_action(pet);
+    if !validation.is_valid() {
+        return Err(validation.error_message().unwrap_or("Sleep action is not valid").to_string());
+    }
+
+    // Execute the action: set pet to sleeping state
+    pet.is_sleeping = true;
 
     Ok(())
 }

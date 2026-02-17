@@ -30,6 +30,8 @@ pub struct Pet {
     pub birth_time: DateTime<Utc>,
     /// Evolution points accumulated through care and actions
     pub evolution_points: u32,
+    /// Whether the pet is currently sleeping
+    pub is_sleeping: bool,
 }
 
 impl Default for Pet {
@@ -56,6 +58,7 @@ impl Pet {
             evolution_stage: EvolutionStage::default(), // Starts as Egg
             birth_time: now,
             evolution_points: 0,
+            is_sleeping: false,
         }
     }
 
@@ -150,6 +153,11 @@ impl Pet {
         // Check for death first (highest priority)
         if self.health == 0 {
             return PetState::Dead;
+        }
+
+        // Check if pet is sleeping (second highest priority)
+        if self.is_sleeping {
+            return PetState::Sleeping;
         }
 
         // Check for sickness - very low health or critically low stats
@@ -323,6 +331,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(), // Egg
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         }
     }
 
@@ -988,6 +997,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1007,6 +1017,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1026,6 +1037,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1069,6 +1081,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Happy);
@@ -1094,6 +1107,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
         assert_ne!(pet_not_sad.calculate_state(), PetState::Sad);
 
@@ -1109,6 +1123,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
         assert_ne!(pet_one_critical.calculate_state(), PetState::Sick);
     }
@@ -1270,6 +1285,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         let updated_state = pet.update(0.5); // Small decay
@@ -1335,6 +1351,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         // Even with perfect other stats, dead should take priority
@@ -1566,6 +1583,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
         assert_eq!(pet_two_critical.calculate_state(), PetState::Sick);
 
@@ -1621,6 +1639,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
 
         // Check initial state - let's see what it actually is
@@ -1689,6 +1708,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
         // Sick should take priority over Sad
         assert_eq!(pet_sick_sad_boundary.calculate_state(), PetState::Sick);
@@ -1705,6 +1725,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
         assert_eq!(pet_barely_happy.calculate_state(), PetState::Happy);
 
@@ -1720,6 +1741,7 @@ mod tests {
             evolution_stage: EvolutionStage::default(),
             birth_time: test_time,
             evolution_points: 0,
+            is_sleeping: false,
         };
         assert_eq!(pet_sad_multi_low.calculate_state(), PetState::Sad);
     }
