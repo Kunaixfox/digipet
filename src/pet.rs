@@ -384,7 +384,7 @@ impl Pet {
     #[allow(dead_code)]
     pub fn execute_action(&mut self, action: PlayerAction) -> Result<(), String> {
         // Use a temporary variable to avoid borrowing issues
-        let result = match action {
+        match action {
             PlayerAction::Feed => {
                 let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
                 let result = execute_feed_action(self, &mut cooldowns);
@@ -415,8 +415,7 @@ impl Pet {
                 self.action_cooldowns = cooldowns;
                 result
             },
-        };
-        result
+        }
     }
 
     /// Executes a player action on the pet with detailed result information
@@ -432,7 +431,7 @@ impl Pet {
     #[allow(dead_code)]
     pub fn execute_action_detailed(&mut self, action: PlayerAction) -> DetailedActionResult {
         // Use std::mem::take to temporarily move cooldowns out of self
-        let result = match action {
+        match action {
             PlayerAction::Feed => {
                 let mut cooldowns = std::mem::take(&mut self.action_cooldowns);
                 let result = execute_feed_action_detailed(self, &mut cooldowns);
@@ -463,8 +462,7 @@ impl Pet {
                 self.action_cooldowns = cooldowns;
                 result
             },
-        };
-        result
+        }
     }
 
     /// Validates whether a specific action can be performed on the pet

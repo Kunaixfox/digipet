@@ -1216,7 +1216,15 @@ mod tests {
                 "evolution_stage": "Egg",
                 "birth_time": "2026-02-17T00:00:00Z",
                 "evolution_points": 0,
-                "is_sleeping": false
+                "is_sleeping": false,
+                "sleep_start_time": null,
+                "action_cooldowns": {
+                    "last_feed": null,
+                    "last_play": null,
+                    "last_train": null,
+                    "last_clean": null,
+                    "last_sleep": null
+                }
             },
             "pet_state": "Happy",
             "last_updated": "2026-02-17T00:00:00Z",
@@ -2724,7 +2732,15 @@ mod tests {
                 "evolution_stage": "Egg",
                 "birth_time": "2026-02-16T09:00:00Z",
                 "evolution_points": 0,
-                "is_sleeping": false
+                "is_sleeping": false,
+                "sleep_start_time": null,
+                "action_cooldowns": {
+                    "last_feed": null,
+                    "last_play": null,
+                    "last_train": null,
+                    "last_clean": null,
+                    "last_sleep": null
+                }
             },
             "pet_state": "Happy",
             "last_updated": "2026-02-16T10:00:00Z",

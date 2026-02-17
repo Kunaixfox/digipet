@@ -306,6 +306,7 @@ fn award_action_evolution_points(pet: &mut Pet) -> u32 {
 }
 
 /// Action execution result
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionResult {
     /// Action succeeded with description of what happened
@@ -314,6 +315,7 @@ pub enum ActionResult {
     Failed(String),
 }
 
+#[allow(dead_code)]
 impl ActionResult {
     /// Returns true if the action was successful
     pub fn is_success(&self) -> bool {
@@ -346,6 +348,7 @@ pub struct StatChanges {
     pub evolution_points_change: i32,
 }
 
+#[allow(dead_code)]
 impl StatChanges {
     /// Create a new StatChanges with no changes
     pub fn new() -> Self {
@@ -453,6 +456,7 @@ pub enum DetailedActionResult {
     },
 }
 
+#[allow(dead_code)]
 impl DetailedActionResult {
     /// Returns true if the action was successful
     pub fn is_success(&self) -> bool {
@@ -656,6 +660,7 @@ pub fn execute_feed_action_with_config(
 
 /// Simple execution of feed action for QA tests
 /// This version is designed for testing and uses a simplified cooldown system
+#[allow(dead_code)]
 pub fn execute_feed_action_simple(pet: &mut Pet) -> Result<(), String> {
     use std::sync::Mutex;
     use std::collections::HashMap;
@@ -756,6 +761,7 @@ pub fn execute_play_action_with_config(
 
 /// Simple execution of play action for QA tests
 /// This version is designed for testing and uses a simplified cooldown system
+#[allow(dead_code)]
 pub fn execute_play_action_simple(pet: &mut Pet) -> Result<(), String> {
     // Check if pet is dead
     if pet.health == 0 {
@@ -832,6 +838,7 @@ pub fn execute_train_action_with_config(
 
 /// Simple execution of train action for QA tests
 /// This version is designed for testing and uses a simplified cooldown system
+#[allow(dead_code)]
 pub fn execute_train_action_simple(pet: &mut Pet) -> Result<(), String> {
     // Check if pet is dead
     if pet.health == 0 {
@@ -906,6 +913,7 @@ pub fn execute_clean_action_with_config(
 
 /// Simple execution of clean action for QA tests
 /// This version is designed for testing and uses a simplified cooldown system
+#[allow(dead_code)]
 pub fn execute_clean_action_simple(pet: &mut Pet) -> Result<(), String> {
     // Check if pet is dead
     if pet.health == 0 {
@@ -968,6 +976,7 @@ pub fn execute_sleep_action_with_config(
 
 /// Simple execution of sleep action for QA tests
 /// This version is designed for testing and uses a simplified cooldown system
+#[allow(dead_code)]
 pub fn execute_sleep_action_simple(pet: &mut Pet) -> Result<(), String> {
     // Check if pet is dead
     if pet.health == 0 {
@@ -993,6 +1002,7 @@ pub fn execute_sleep_action_simple(pet: &mut Pet) -> Result<(), String> {
 ///
 /// # Returns
 /// * `Result<(), String>` - Ok if successful, Err with message if failed
+#[allow(dead_code)]
 pub fn wake_pet(pet: &mut Pet) -> Result<(), String> {
     // Check if pet is dead
     if pet.health == 0 {
@@ -1388,6 +1398,7 @@ pub fn execute_sleep_action_detailed_with_config(
 }
 
 /// Wake pet with detailed result feedback
+#[allow(dead_code)]
 pub fn wake_pet_detailed(pet: &mut Pet) -> DetailedActionResult {
     // Check if pet is dead
     if pet.health == 0 {

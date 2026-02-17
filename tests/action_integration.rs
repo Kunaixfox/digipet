@@ -35,6 +35,7 @@ fn create_test_pet_with_evolution_data(
         evolution_points,
         is_sleeping: false,
         sleep_start_time: None,
+        action_cooldowns: ActionCooldowns::default(),
     }
 }
 

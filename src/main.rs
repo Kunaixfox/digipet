@@ -13,6 +13,7 @@ mod evolution;
 mod pet;
 mod save;
 mod sprites;
+mod actions;
 
 use pet::Pet;
 use save::{SaveData, SaveError};

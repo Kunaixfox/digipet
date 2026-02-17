@@ -4,6 +4,7 @@ use digipet::evolution::{
     EvolutionStage, evolve_pet, auto_evolve_pet, award_evolution_points,
     can_evolve, assess_care_quality, CareQuality, EvolutionResult
 };
+use digipet::actions::ActionCooldowns;
 use chrono::{Utc, Duration};
 use tempfile::TempDir;
 
@@ -28,6 +29,7 @@ fn create_test_pet_with_evolution(stage: EvolutionStage, age_hours: i64, evoluti
         evolution_points,
         is_sleeping: false,
         sleep_start_time: None,
+        action_cooldowns: ActionCooldowns::default(),
     }
 }
 
@@ -194,6 +196,7 @@ fn test_evolution_with_offline_time_processing() {
         evolution_points: 0,
         is_sleeping: false,
         sleep_start_time: None,
+        action_cooldowns: ActionCooldowns::default(),
     };
 
     let save_data = SaveData::new(pet.clone(), pet.calculate_state());
