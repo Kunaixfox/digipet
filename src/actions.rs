@@ -979,7 +979,6 @@ pub fn wake_pet(pet: &mut Pet) -> Result<(), String> {
 
 /// Enhanced action execution functions that return detailed feedback
 /// These functions provide complete information about stat changes and action results
-
 /// Execute Feed action with detailed result feedback
 pub fn execute_feed_action_detailed(
     pet: &mut Pet,
