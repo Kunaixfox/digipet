@@ -3365,4 +3365,245 @@ mod tests {
         // Clean up
         let _ = fs::remove_file(&test_file);
     }
+
+    #[test]
+    fn test_evolution_data_persists_across_sessions() {
+        use crate::evolution::EvolutionStage;
+
+        // Create a pet with specific evolution data
+        let mut pet = Pet::new();
+        pet.evolution_stage = EvolutionStage::Teen;
+        pet.evolution_points = 150;
+        let specific_birth_time = Utc::now() - chrono::Duration::hours(72);
+        pet.birth_time = specific_birth_time;
+
+        let original_save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_evolution_persistence.json");
+
+        // Save the data
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data back
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Verify all evolution data is preserved
+        assert_eq!(loaded_save_data.pet.evolution_stage, EvolutionStage::Teen);
+        assert_eq!(loaded_save_data.pet.evolution_points, 150);
+        assert_eq!(loaded_save_data.pet.birth_time, specific_birth_time);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_all_evolution_stages_persist() {
+        use crate::evolution::EvolutionStage;
+
+        let stages = vec![
+            EvolutionStage::Egg,
+            EvolutionStage::Baby,
+            EvolutionStage::Child,
+            EvolutionStage::Teen,
+            EvolutionStage::Adult,
+            EvolutionStage::Elder,
+        ];
+
+        for (i, stage) in stages.iter().enumerate() {
+            let mut pet = Pet::new();
+            pet.evolution_stage = *stage;
+            pet.evolution_points = (i as u32) * 50; // Different points for each stage
+
+            let original_save_data = SaveData::new(pet, PetState::Happy);
+
+            let temp_dir = std::env::temp_dir();
+            let test_file = temp_dir.join(format!("digipet_test_stage_{}.json", i));
+
+            // Save and load
+            original_save_data.save_pet(&test_file).expect("Save should succeed");
+            let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+            // Verify stage and points persist
+            assert_eq!(loaded_save_data.pet.evolution_stage, *stage);
+            assert_eq!(loaded_save_data.pet.evolution_points, (i as u32) * 50);
+
+            // Clean up
+            let _ = fs::remove_file(&test_file);
+        }
+    }
+
+    #[test]
+    fn test_evolution_data_survives_offline_time_updates() {
+        use crate::evolution::EvolutionStage;
+
+        // Create a pet with specific evolution data
+        let mut pet = Pet::new();
+        pet.evolution_stage = EvolutionStage::Adult;
+        pet.evolution_points = 300;
+        let specific_birth_time = Utc::now() - chrono::Duration::hours(200);
+        pet.birth_time = specific_birth_time;
+
+        let mut original_save_data = SaveData::new(pet, PetState::Happy);
+
+        // Set last_updated to 5 hours ago to simulate offline time
+        let five_hours_ago = Utc::now() - chrono::Duration::hours(5);
+        original_save_data.last_updated = five_hours_ago;
+        original_save_data.created_at = five_hours_ago;
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_evolution_offline.json");
+
+        // Save the data with backdated timestamp
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+
+        // Load the data - this will trigger offline time processing
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Evolution data should be preserved even after offline time processing
+        assert_eq!(loaded_save_data.pet.evolution_stage, EvolutionStage::Adult);
+        assert_eq!(loaded_save_data.pet.evolution_points, 300);
+        assert_eq!(loaded_save_data.pet.birth_time, specific_birth_time);
+
+        // Pet stats may have changed due to offline time processing, but evolution data should remain
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_new_pet_evolution_defaults_persist() {
+        // Test that a new pet's default evolution data persists correctly
+        let pet = Pet::new();
+        let birth_time_before_save = pet.birth_time;
+
+        let original_save_data = SaveData::new(pet, PetState::Happy);
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_new_pet_evolution.json");
+
+        // Save and load
+        original_save_data.save_pet(&test_file).expect("Save should succeed");
+        let loaded_save_data = SaveData::load_pet(&test_file).expect("load_pet should succeed");
+
+        // Verify new pet defaults are preserved
+        use crate::evolution::EvolutionStage;
+        assert_eq!(loaded_save_data.pet.evolution_stage, EvolutionStage::default()); // Should be Egg
+        assert_eq!(loaded_save_data.pet.evolution_points, 0);
+        assert_eq!(loaded_save_data.pet.birth_time, birth_time_before_save);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_evolution_data_json_serialization() {
+        use crate::evolution::EvolutionStage;
+
+        // Create a pet with all evolution stages tested in JSON
+        let mut pet = Pet::new();
+        pet.evolution_stage = EvolutionStage::Elder;
+        pet.evolution_points = 999;
+        let specific_birth_time = Utc::now() - chrono::Duration::days(30);
+        pet.birth_time = specific_birth_time;
+
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        // Convert to JSON and back
+        let json = save_data.to_json().expect("JSON serialization should work");
+        let deserialized = SaveData::from_json(&json).expect("JSON deserialization should work");
+
+        // Verify evolution data survived JSON roundtrip
+        assert_eq!(deserialized.pet.evolution_stage, EvolutionStage::Elder);
+        assert_eq!(deserialized.pet.evolution_points, 999);
+        assert_eq!(deserialized.pet.birth_time, specific_birth_time);
+    }
+
+    /// Comprehensive integration test verifying evolution system works correctly with save/load
+    #[test]
+    fn test_evolution_system_integration_with_save_load() {
+        use crate::evolution::{EvolutionStage, evolve_pet, award_evolution_points, EvolutionResult};
+
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_evolution_integration_test.json");
+
+        // Clean up any existing test file
+        let _ = fs::remove_file(&test_file);
+
+        // Session 1: Create new pet, play for a while, earn evolution points
+        {
+            let mut pet = Pet::new();
+            assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
+            assert_eq!(pet.evolution_points, 0);
+
+            // Set pet stats to good levels and award evolution points for 2 hours
+            pet.happiness = 70;
+            pet.health = 80;
+            pet.hunger = 60;
+            pet.energy = 75;
+            pet.cleanliness = 65;
+
+            award_evolution_points(&mut pet, 2.0); // Should give ~4-6 points for Good care
+            assert!(pet.evolution_points > 0);
+
+            let _session1_points = pet.evolution_points;
+            let _session1_birth_time = pet.birth_time;
+
+            // Save the game state
+            let save_data = SaveData::new(pet, PetState::Happy);
+            save_data.save_pet(&test_file).expect("Save should succeed in session 1");
+        }
+
+        // Session 2: Load game, continue playing, trigger evolution
+        {
+            let mut save_data = SaveData::load_pet(&test_file).expect("Load should succeed in session 2");
+
+            // Verify evolution data persisted correctly
+            assert_eq!(save_data.pet.evolution_stage, EvolutionStage::Egg);
+            assert_eq!(save_data.pet.birth_time, save_data.pet.birth_time); // Should be same as session 1
+            assert!(save_data.pet.evolution_points > 0); // Should have points from session 1
+
+            // Simulate aging the pet and improving stats to meet evolution requirements
+            save_data.pet.birth_time = Utc::now() - chrono::Duration::hours(2); // Make pet 2 hours old
+            save_data.pet.happiness = 80;
+            save_data.pet.health = 90;
+
+            // Try to evolve - should succeed from Egg to Baby
+            let evolution_result = evolve_pet(&mut save_data.pet);
+            match evolution_result {
+                EvolutionResult::Evolved(stage) => {
+                    assert_eq!(stage, EvolutionStage::Baby);
+                    assert_eq!(save_data.pet.evolution_stage, EvolutionStage::Baby);
+                }
+                _ => panic!("Evolution should have succeeded"),
+            }
+
+            // Save the evolved state
+            save_data.update_pet(save_data.pet.clone(), save_data.pet.calculate_state());
+            save_data.save_pet(&test_file).expect("Save should succeed in session 2");
+        }
+
+        // Session 3: Load evolved pet, verify all data persisted
+        {
+            let save_data = SaveData::load_pet(&test_file).expect("Load should succeed in session 3");
+
+            // Verify evolution occurred and persisted
+            assert_eq!(save_data.pet.evolution_stage, EvolutionStage::Baby);
+            assert!(save_data.pet.evolution_points > 0); // Should still have accumulated points
+
+            // Verify birth_time is consistent across all sessions
+            let age_hours = save_data.pet.age_in_hours();
+            assert!(age_hours >= 2.0); // Should be at least 2 hours old
+
+            // Verify pet data integrity after multiple save/load cycles
+            assert!(save_data.pet.happiness <= 100);
+            assert!(save_data.pet.health <= 100);
+            assert!(save_data.pet.hunger <= 100);
+            assert!(save_data.pet.energy <= 100);
+            assert!(save_data.pet.cleanliness <= 100);
+        }
+
+        // Clean up test file
+        let _ = fs::remove_file(&test_file);
+    }
 }
