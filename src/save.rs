@@ -5,6 +5,55 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use crate::pet::{Pet, PetState};
+use std::fmt;
+
+/// Errors that can occur during save/load operations
+#[derive(Debug, Clone, PartialEq)]
+pub enum SaveError {
+    /// File I/O error (file not found, read/write failure, etc.)
+    Io(String),
+    /// JSON serialization/deserialization error
+    Serialization(String),
+    /// Save file is corrupted or invalid format
+    Corruption(String),
+    /// Permission denied when accessing save file
+    Permission(String),
+    /// Invalid save file version
+    Version(String),
+    /// Invalid pet data in save file
+    InvalidData(String),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::Io(msg) => write!(f, "I/O Error: {}", msg),
+            SaveError::Serialization(msg) => write!(f, "Serialization Error: {}", msg),
+            SaveError::Corruption(msg) => write!(f, "Corruption Error: {}", msg),
+            SaveError::Permission(msg) => write!(f, "Permission Error: {}", msg),
+            SaveError::Version(msg) => write!(f, "Version Error: {}", msg),
+            SaveError::InvalidData(msg) => write!(f, "Invalid Data Error: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl From<std::io::Error> for SaveError {
+    fn from(error: std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => SaveError::Io(format!("File not found: {}", error)),
+            std::io::ErrorKind::PermissionDenied => SaveError::Permission(format!("Permission denied: {}", error)),
+            _ => SaveError::Io(format!("I/O error: {}", error)),
+        }
+    }
+}
+
+impl From<serde_json::Error> for SaveError {
+    fn from(error: serde_json::Error) -> Self {
+        SaveError::Serialization(format!("JSON error: {}", error))
+    }
+}
 
 /// Data structure for saving pet state to disk
 ///
@@ -70,6 +119,116 @@ impl SaveData {
     pub fn add_lifetime_hours(&mut self, hours: f64) {
         if hours > 0.0 {
             self.total_lifetime_hours += hours;
+        }
+    }
+
+    /// Validates the SaveData structure for integrity
+    #[allow(dead_code)]
+    pub fn validate(&self) -> Result<(), SaveError> {
+        // Check version format
+        if self.version.is_empty() {
+            return Err(SaveError::InvalidData("Version field is empty".to_string()));
+        }
+
+        // Check if timestamps make sense
+        if self.last_updated < self.created_at {
+            return Err(SaveError::Corruption("last_updated is before created_at".to_string()));
+        }
+
+        // Check for reasonable lifetime hours
+        if self.total_lifetime_hours < 0.0 {
+            return Err(SaveError::InvalidData("total_lifetime_hours cannot be negative".to_string()));
+        }
+
+        // Check pet data validity (stats should be 0-100, u8 type ensures >= 0)
+        if self.pet.happiness > 100 ||
+           self.pet.health > 100 ||
+           self.pet.hunger > 100 ||
+           self.pet.energy > 100 ||
+           self.pet.cleanliness > 100 {
+            return Err(SaveError::InvalidData("Pet stats are outside valid range (0-100)".to_string()));
+        }
+
+        Ok(())
+    }
+
+    /// Serializes SaveData to JSON string with error handling
+    #[allow(dead_code)]
+    pub fn to_json(&self) -> Result<String, SaveError> {
+        // Validate before serializing
+        self.validate()?;
+
+        // Serialize with proper error handling
+        serde_json::to_string_pretty(self)
+            .map_err(|e| SaveError::Serialization(format!("Failed to serialize SaveData: {}", e)))
+    }
+
+    /// Creates SaveData from JSON string with error handling and validation
+    #[allow(dead_code)]
+    pub fn from_json(json: &str) -> Result<SaveData, SaveError> {
+        if json.trim().is_empty() {
+            return Err(SaveError::Corruption("JSON string is empty".to_string()));
+        }
+
+        // Deserialize
+        let save_data: SaveData = serde_json::from_str(json)
+            .map_err(|e| SaveError::Serialization(format!("Failed to deserialize SaveData: {}", e)))?;
+
+        // Validate the deserialized data
+        save_data.validate()?;
+
+        Ok(save_data)
+    }
+
+    /// Simulates loading from file with error handling (for testing purposes)
+    #[allow(dead_code)]
+    pub fn load_from_file_simulation(file_path: &str) -> Result<SaveData, SaveError> {
+        // Simulate different error scenarios based on file path patterns
+        match file_path {
+            path if path.contains("not_found") => {
+                Err(SaveError::Io("File not found".to_string()))
+            }
+            path if path.contains("permission") => {
+                Err(SaveError::Permission("Permission denied".to_string()))
+            }
+            path if path.contains("corrupted") => {
+                Err(SaveError::Corruption("Save file is corrupted".to_string()))
+            }
+            path if path.contains("invalid_version") => {
+                Err(SaveError::Version("Unsupported save file version".to_string()))
+            }
+            path if path.contains("invalid_data") => {
+                Err(SaveError::InvalidData("Pet data is invalid".to_string()))
+            }
+            path if path.contains("json_error") => {
+                Err(SaveError::Serialization("Invalid JSON format".to_string()))
+            }
+            _ => {
+                // Simulate successful load
+                let pet = Pet::new();
+                Ok(SaveData::new(pet, PetState::Happy))
+            }
+        }
+    }
+
+    /// Simulates saving to file with error handling (for testing purposes)
+    #[allow(dead_code)]
+    pub fn save_to_file_simulation(&self, file_path: &str) -> Result<(), SaveError> {
+        // Validate first
+        self.validate()?;
+
+        // Simulate different error scenarios
+        match file_path {
+            path if path.contains("permission") => {
+                Err(SaveError::Permission("Permission denied when writing file".to_string()))
+            }
+            path if path.contains("disk_full") => {
+                Err(SaveError::Io("No space left on device".to_string()))
+            }
+            path if path.contains("serialize_fail") => {
+                Err(SaveError::Serialization("Failed to serialize data".to_string()))
+            }
+            _ => Ok(()) // Successful save
         }
     }
 }
@@ -309,5 +468,482 @@ mod tests {
         };
         let different_save_data = SaveData::new(different_pet, PetState::Sad);
         assert_ne!(save_data, different_save_data);
+    }
+
+    // SaveError enum tests
+
+    #[test]
+    fn test_saveerror_display() {
+        let io_error = SaveError::Io("File not found".to_string());
+        assert_eq!(format!("{}", io_error), "I/O Error: File not found");
+
+        let serialization_error = SaveError::Serialization("Invalid JSON".to_string());
+        assert_eq!(format!("{}", serialization_error), "Serialization Error: Invalid JSON");
+
+        let corruption_error = SaveError::Corruption("Data corrupted".to_string());
+        assert_eq!(format!("{}", corruption_error), "Corruption Error: Data corrupted");
+
+        let permission_error = SaveError::Permission("Access denied".to_string());
+        assert_eq!(format!("{}", permission_error), "Permission Error: Access denied");
+
+        let version_error = SaveError::Version("Unsupported version".to_string());
+        assert_eq!(format!("{}", version_error), "Version Error: Unsupported version");
+
+        let invalid_data_error = SaveError::InvalidData("Bad data".to_string());
+        assert_eq!(format!("{}", invalid_data_error), "Invalid Data Error: Bad data");
+    }
+
+    #[test]
+    fn test_saveerror_debug() {
+        let error = SaveError::Io("Test error".to_string());
+        let debug_str = format!("{:?}", error);
+        assert!(debug_str.contains("Io"));
+        assert!(debug_str.contains("Test error"));
+    }
+
+    #[test]
+    fn test_saveerror_clone_and_partialeq() {
+        let error1 = SaveError::Io("Same message".to_string());
+        let error2 = SaveError::Io("Same message".to_string());
+        let error3 = SaveError::Io("Different message".to_string());
+        let error4 = SaveError::Permission("Same message".to_string());
+
+        // Test Clone
+        let cloned = error1.clone();
+        assert_eq!(error1, cloned);
+
+        // Test PartialEq
+        assert_eq!(error1, error2);      // Same variant, same message
+        assert_ne!(error1, error3);      // Same variant, different message
+        assert_ne!(error1, error4);      // Different variant, same message
+    }
+
+    #[test]
+    fn test_saveerror_from_io_error() {
+        // Test file not found conversion
+        let io_error = std::io::Error::new(std::io::ErrorKind::NotFound, "test file not found");
+        let save_error = SaveError::from(io_error);
+        match save_error {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("File not found"));
+                assert!(msg.contains("test file not found"));
+            }
+            _ => panic!("Expected IoError for NotFound"),
+        }
+
+        // Test permission denied conversion
+        let io_error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "access denied");
+        let save_error = SaveError::from(io_error);
+        match save_error {
+            SaveError::Permission(msg) => {
+                assert!(msg.contains("Permission denied"));
+                assert!(msg.contains("access denied"));
+            }
+            _ => panic!("Expected PermissionError for PermissionDenied"),
+        }
+
+        // Test other I/O error conversion
+        let io_error = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "unexpected end");
+        let save_error = SaveError::from(io_error);
+        match save_error {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("I/O error"));
+                assert!(msg.contains("unexpected end"));
+            }
+            _ => panic!("Expected IoError for other I/O errors"),
+        }
+    }
+
+    #[test]
+    fn test_saveerror_from_serde_json_error() {
+        // Create an invalid JSON to trigger serde_json error
+        let invalid_json = r#"{"invalid": json, syntax}"#;
+        let json_error = serde_json::from_str::<SaveData>(invalid_json).unwrap_err();
+        let save_error = SaveError::from(json_error);
+
+        match save_error {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("JSON error"));
+            }
+            _ => panic!("Expected SerializationError from serde_json::Error"),
+        }
+    }
+
+    #[test]
+    fn test_saveerror_std_error_trait() {
+        let error = SaveError::Io("test error".to_string());
+
+        // Test that it implements std::error::Error
+        let error_trait: &dyn std::error::Error = &error;
+        assert!(error_trait.to_string().contains("I/O Error: test error"));
+
+        // Test source (should be None for our custom errors)
+        assert!(error_trait.source().is_none());
+    }
+
+    #[test]
+    fn test_savedata_validate_success() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        assert!(save_data.validate().is_ok());
+    }
+
+    #[test]
+    fn test_savedata_validate_empty_version() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = String::new(); // Empty version
+
+        let result = save_data.validate();
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Version field is empty"));
+            }
+            _ => panic!("Expected InvalidDataError for empty version"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_validate_invalid_timestamps() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Make last_updated earlier than created_at
+        save_data.last_updated = save_data.created_at - chrono::Duration::hours(1);
+
+        let result = save_data.validate();
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("last_updated is before created_at"));
+            }
+            _ => panic!("Expected CorruptionError for invalid timestamps"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_validate_negative_lifetime() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.total_lifetime_hours = -1.0;
+
+        let result = save_data.validate();
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("total_lifetime_hours cannot be negative"));
+            }
+            _ => panic!("Expected InvalidDataError for negative lifetime"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_validate_invalid_pet_stats() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+
+        // Test invalid happiness (over 100)
+        save_data.pet.happiness = 150;
+        let result = save_data.validate();
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Pet stats are outside valid range"));
+            }
+            _ => panic!("Expected InvalidDataError for invalid stats"),
+        }
+
+        // Reset and test invalid energy (over 100)
+        save_data.pet.happiness = 50;
+        save_data.pet.energy = 255; // Max u8 value, which is invalid for our 0-100 range
+        let result = save_data.validate();
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Pet stats are outside valid range"));
+            }
+            _ => panic!("Expected InvalidDataError for invalid energy"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_to_json_success() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let result = save_data.to_json();
+        assert!(result.is_ok());
+
+        let json = result.unwrap();
+        assert!(!json.is_empty());
+        assert!(json.contains("version"));
+        assert!(json.contains("pet"));
+    }
+
+    #[test]
+    fn test_savedata_to_json_validation_failure() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = String::new(); // Invalid empty version
+
+        let result = save_data.to_json();
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Version field is empty"));
+            }
+            _ => panic!("Expected InvalidDataError from to_json validation"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_from_json_success() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+        let json = save_data.to_json().unwrap();
+
+        let result = SaveData::from_json(&json);
+        assert!(result.is_ok());
+
+        let loaded = result.unwrap();
+        assert_eq!(loaded.version, save_data.version);
+        assert_eq!(loaded.pet.happiness, save_data.pet.happiness);
+    }
+
+    #[test]
+    fn test_savedata_from_json_empty_string() {
+        let result = SaveData::from_json("");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("JSON string is empty"));
+            }
+            _ => panic!("Expected CorruptionError for empty JSON"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_from_json_invalid_format() {
+        let invalid_json = r#"{"invalid": "json", "missing": "fields"}"#;
+        let result = SaveData::from_json(invalid_json);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to deserialize SaveData"));
+            }
+            _ => panic!("Expected SerializationError for invalid JSON format"),
+        }
+    }
+
+    #[test]
+    fn test_savedata_from_json_validation_failure() {
+        // Create JSON with invalid data (negative lifetime)
+        let invalid_json = r#"{
+            "version": "1.0.0",
+            "pet": {
+                "happiness": 50,
+                "health": 50,
+                "hunger": 50,
+                "energy": 50,
+                "cleanliness": 50
+            },
+            "pet_state": "Happy",
+            "last_updated": "2026-02-17T00:00:00Z",
+            "created_at": "2026-02-17T00:00:00Z",
+            "total_lifetime_hours": -5.0
+        }"#;
+
+        let result = SaveData::from_json(invalid_json);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("total_lifetime_hours cannot be negative"));
+            }
+            _ => panic!("Expected InvalidDataError from validation"),
+        }
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_success() {
+        let result = SaveData::load_from_file_simulation("valid_file.json");
+        assert!(result.is_ok());
+
+        let save_data = result.unwrap();
+        assert_eq!(save_data.version, "1.0.0");
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_not_found() {
+        let result = SaveData::load_from_file_simulation("not_found.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("File not found"));
+            }
+            _ => panic!("Expected IoError for not found file"),
+        }
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_permission_error() {
+        let result = SaveData::load_from_file_simulation("permission_denied.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Permission(msg) => {
+                assert!(msg.contains("Permission denied"));
+            }
+            _ => panic!("Expected PermissionError"),
+        }
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_corruption() {
+        let result = SaveData::load_from_file_simulation("corrupted_file.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Corruption(msg) => {
+                assert!(msg.contains("Save file is corrupted"));
+            }
+            _ => panic!("Expected CorruptionError"),
+        }
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_version_error() {
+        let result = SaveData::load_from_file_simulation("invalid_version.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Version(msg) => {
+                assert!(msg.contains("Unsupported save file version"));
+            }
+            _ => panic!("Expected VersionError"),
+        }
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_invalid_data() {
+        let result = SaveData::load_from_file_simulation("invalid_data.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Pet data is invalid"));
+            }
+            _ => panic!("Expected InvalidDataError"),
+        }
+    }
+
+    #[test]
+    fn test_load_from_file_simulation_json_error() {
+        let result = SaveData::load_from_file_simulation("json_error.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Invalid JSON format"));
+            }
+            _ => panic!("Expected SerializationError"),
+        }
+    }
+
+    #[test]
+    fn test_save_to_file_simulation_success() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let result = save_data.save_to_file_simulation("valid_path.json");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_save_to_file_simulation_permission_error() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let result = save_data.save_to_file_simulation("permission_denied.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Permission(msg) => {
+                assert!(msg.contains("Permission denied when writing file"));
+            }
+            _ => panic!("Expected PermissionError"),
+        }
+    }
+
+    #[test]
+    fn test_save_to_file_simulation_disk_full() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let result = save_data.save_to_file_simulation("disk_full.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Io(msg) => {
+                assert!(msg.contains("No space left on device"));
+            }
+            _ => panic!("Expected IoError for disk full"),
+        }
+    }
+
+    #[test]
+    fn test_save_to_file_simulation_serialize_fail() {
+        let pet = Pet::new();
+        let save_data = SaveData::new(pet, PetState::Happy);
+
+        let result = save_data.save_to_file_simulation("serialize_fail.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::Serialization(msg) => {
+                assert!(msg.contains("Failed to serialize data"));
+            }
+            _ => panic!("Expected SerializationError"),
+        }
+    }
+
+    #[test]
+    fn test_save_to_file_simulation_invalid_data() {
+        let pet = Pet::new();
+        let mut save_data = SaveData::new(pet, PetState::Happy);
+        save_data.version = String::new(); // Invalid data
+
+        let result = save_data.save_to_file_simulation("valid_path.json");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SaveError::InvalidData(msg) => {
+                assert!(msg.contains("Version field is empty"));
+            }
+            _ => panic!("Expected InvalidDataError from validation"),
+        }
+    }
+
+    #[test]
+    fn test_saveerror_comprehensive_coverage() {
+        // Test all SaveError variants are created and handled
+        let errors = vec![
+            SaveError::Io("test".to_string()),
+            SaveError::Serialization("test".to_string()),
+            SaveError::Corruption("test".to_string()),
+            SaveError::Permission("test".to_string()),
+            SaveError::Version("test".to_string()),
+            SaveError::InvalidData("test".to_string()),
+        ];
+
+        for error in errors {
+            // Test Display trait
+            let display_str = format!("{}", error);
+            assert!(!display_str.is_empty());
+            assert!(display_str.contains("test"));
+
+            // Test Debug trait
+            let debug_str = format!("{:?}", error);
+            assert!(!debug_str.is_empty());
+
+            // Test Error trait
+            let error_trait: &dyn std::error::Error = &error;
+            assert!(!error_trait.to_string().is_empty());
+
+            // Test Clone
+            let _cloned = error.clone();
+        }
     }
 }
