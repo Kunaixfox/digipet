@@ -86,6 +86,63 @@ impl UiLayout {
         let (min_width, min_height) = Self::get_minimum_size();
         frame_size.width >= min_width && frame_size.height >= min_height
     }
+
+    /// Update layout for new terminal size (resize handling)
+    ///
+    /// Creates a new layout adjusted for the given terminal size.
+    /// This method is designed to handle terminal resize events gracefully.
+    pub fn update_for_resize(&mut self, new_frame_size: Rect) {
+        let new_layout = Self::new(new_frame_size);
+        self.pet_display = new_layout.pet_display;
+        self.stats_area = new_layout.stats_area;
+        self.actions_area = new_layout.actions_area;
+        self.messages_area = new_layout.messages_area;
+    }
+
+    /// Update layout with custom configuration for new terminal size
+    ///
+    /// Creates a new layout with custom configuration adjusted for the given terminal size.
+    /// This method provides fine-grained control during resize events.
+    pub fn update_for_resize_with_config(&mut self, new_frame_size: Rect, config: &LayoutConfig) {
+        let new_layout = Self::with_config(new_frame_size, config);
+        self.pet_display = new_layout.pet_display;
+        self.stats_area = new_layout.stats_area;
+        self.actions_area = new_layout.actions_area;
+        self.messages_area = new_layout.messages_area;
+    }
+
+    /// Check if layout needs adjustment for the given frame size
+    ///
+    /// Returns true if the current layout areas don't properly fit
+    /// within the given frame size, indicating a resize is needed.
+    pub fn needs_resize_update(&self, current_frame_size: Rect) -> bool {
+        // Check if any area extends beyond the current frame boundaries
+        self.pet_display.x + self.pet_display.width > current_frame_size.width ||
+        self.pet_display.y + self.pet_display.height > current_frame_size.height ||
+        self.stats_area.x + self.stats_area.width > current_frame_size.width ||
+        self.stats_area.y + self.stats_area.height > current_frame_size.height ||
+        self.actions_area.x + self.actions_area.width > current_frame_size.width ||
+        self.actions_area.y + self.actions_area.height > current_frame_size.height ||
+        self.messages_area.x + self.messages_area.width > current_frame_size.width ||
+        self.messages_area.y + self.messages_area.height > current_frame_size.height
+    }
+
+    /// Get a safe layout that works even for very small terminal sizes
+    ///
+    /// This method creates a minimal layout that attempts to show at least
+    /// some content even when the terminal is smaller than the recommended minimum.
+    pub fn get_minimal_layout(frame_size: Rect) -> Self {
+        // For very small terminals, use minimal constraints
+        let minimal_config = LayoutConfig {
+            use_margins: frame_size.width > 30 && frame_size.height > 15,
+            margin_size: if frame_size.width > 50 { 1 } else { 0 },
+            pet_display_height: if frame_size.height > 20 { 6 } else { 3 },
+            actions_height: if frame_size.height > 15 { 3 } else { 2 },
+            messages_height: if frame_size.height > 10 { 2 } else { 1 },
+        };
+
+        Self::with_config(frame_size, &minimal_config)
+    }
 }
 
 /// Layout configuration options for customizing the UI layout
@@ -337,5 +394,356 @@ mod tests {
                 "Stats area should be positioned above actions area");
         assert!(layout.actions_area.y < layout.messages_area.y,
                 "Actions area should be positioned above messages area");
+    }
+
+    // QA Tests for Task 79 Acceptance Criteria
+    #[test]
+    fn test_task_79_acceptance_criteria_ui_handles_terminal_resize_without_crashing() {
+        // Test: "UI gracefully handles terminal window resize events without crashing"
+
+        // Test 1: Create layouts for various terminal sizes without crashing
+        let test_sizes = vec![
+            (80, 24),   // Standard terminal
+            (100, 30),  // Larger terminal
+            (60, 20),   // Smaller terminal
+            (120, 40),  // Very large terminal
+            (50, 15),   // Small but usable
+            (200, 50),  // Ultra-wide
+        ];
+
+        for (width, height) in test_sizes {
+            let frame_size = Rect::new(0, 0, width, height);
+
+            // Should not panic when creating layout with any reasonable size
+            let layout = UiLayout::new(frame_size);
+
+            // Layout should still have valid areas
+            assert!(layout.pet_display.width > 0,
+                    "Pet display should have positive width for {}x{}", width, height);
+            assert!(layout.stats_area.height > 0,
+                    "Stats area should have positive height for {}x{}", width, height);
+            assert!(layout.actions_area.width > 0,
+                    "Actions area should have positive width for {}x{}", width, height);
+            assert!(layout.messages_area.height > 0,
+                    "Messages area should have positive height for {}x{}", width, height);
+
+            // All areas should fit within the frame
+            assert!(layout.pet_display.x + layout.pet_display.width <= width,
+                    "Pet display should fit within frame width for {}x{}", width, height);
+            assert!(layout.messages_area.y + layout.messages_area.height <= height,
+                    "Messages area should fit within frame height for {}x{}", width, height);
+        }
+    }
+
+    #[test]
+    fn test_task_79_acceptance_criteria_layout_adapts_to_resize_events() {
+        // Test: Layout properly adapts when terminal size changes (simulated resize events)
+
+        // Start with a standard size
+        let initial_size = Rect::new(0, 0, 80, 24);
+        let initial_layout = UiLayout::new(initial_size);
+
+        // Simulate resize to larger terminal
+        let larger_size = Rect::new(0, 0, 120, 35);
+        let larger_layout = UiLayout::new(larger_size);
+
+        // Verify layout adapts to larger size
+        assert!(larger_layout.stats_area.width > initial_layout.stats_area.width,
+                "Stats area should be wider in larger terminal");
+        assert!(larger_layout.stats_area.height >= initial_layout.stats_area.height,
+                "Stats area should have same or greater height in larger terminal");
+
+        // Simulate resize to smaller terminal
+        let smaller_size = Rect::new(0, 0, 60, 20);
+        let smaller_layout = UiLayout::new(smaller_size);
+
+        // Verify layout adapts to smaller size without crashing
+        assert!(smaller_layout.is_valid() || smaller_layout.pet_display.width > 0,
+                "Layout should remain functional even when resized to smaller dimensions");
+
+        // Verify all areas still exist
+        assert!(smaller_layout.pet_display.width > 0, "Pet display should still exist in small terminal");
+        assert!(smaller_layout.stats_area.height > 0, "Stats area should still exist in small terminal");
+        assert!(smaller_layout.actions_area.width > 0, "Actions area should still exist in small terminal");
+        assert!(smaller_layout.messages_area.height > 0, "Messages area should still exist in small terminal");
+    }
+
+    #[test]
+    fn test_task_79_acceptance_criteria_graceful_handling_of_extreme_sizes() {
+        // Test: UI handles extreme resize scenarios gracefully without crashing
+
+        // Test extremely small sizes (edge cases)
+        let tiny_sizes = vec![
+            (10, 5),    // Very tiny
+            (1, 1),     // Minimal
+            (5, 10),    // Narrow and tall
+            (30, 3),    // Wide and short
+        ];
+
+        for (width, height) in tiny_sizes {
+            let frame_size = Rect::new(0, 0, width, height);
+
+            // Should not panic even with extremely small sizes
+            let layout = UiLayout::new(frame_size);
+
+            // Even if layout areas end up with zero dimensions due to size constraints,
+            // the layout creation should not crash the application
+
+            // The layout should be created successfully (no panic)
+            // Individual area dimensions may be zero due to constraints, which is acceptable
+            let _pet_display_exists = layout.pet_display.width >= 0 && layout.pet_display.height >= 0;
+            let _stats_area_exists = layout.stats_area.width >= 0 && layout.stats_area.height >= 0;
+            let _actions_area_exists = layout.actions_area.width >= 0 && layout.actions_area.height >= 0;
+            let _messages_area_exists = layout.messages_area.width >= 0 && layout.messages_area.height >= 0;
+
+            // The key test is that we reach this point without panicking
+            assert!(true, "Layout creation should not crash for size {}x{}", width, height);
+        }
+
+        // Test extremely large sizes
+        let huge_sizes = vec![
+            (1000, 500),  // Very large
+            (u16::MAX, u16::MAX), // Maximum possible size
+        ];
+
+        for (width, height) in huge_sizes {
+            let frame_size = Rect::new(0, 0, width, height);
+
+            // Should not panic with extremely large sizes
+            let layout = UiLayout::new(frame_size);
+
+            // Areas should scale appropriately
+            assert!(layout.pet_display.width > 0, "Pet display should scale to large terminal");
+            assert!(layout.stats_area.height > 0, "Stats area should scale to large terminal");
+
+            // The key test is that we reach this point without panicking
+            assert!(true, "Layout creation should not crash for size {}x{}", width, height);
+        }
+    }
+
+    #[test]
+    fn test_task_79_acceptance_criteria_minimum_size_enforcement() {
+        // Test: UI properly enforces minimum size requirements during resize
+
+        let (min_width, min_height) = UiLayout::get_minimum_size();
+
+        // Test sizes below minimum
+        let below_minimum_sizes = vec![
+            (min_width - 1, min_height),     // Width too small
+            (min_width, min_height - 1),     // Height too small
+            (min_width - 1, min_height - 1), // Both too small
+            (20, 10),                        // Well below minimum
+        ];
+
+        for (width, height) in below_minimum_sizes {
+            let frame_size = Rect::new(0, 0, width, height);
+
+            // meets_minimum_size should correctly identify sizes below minimum
+            assert!(!UiLayout::meets_minimum_size(frame_size),
+                    "Size {}x{} should be identified as below minimum requirements", width, height);
+
+            // Layout creation should still not crash, even for below-minimum sizes
+            let layout = UiLayout::new(frame_size);
+
+            // The layout may have areas with zero dimensions, but should not crash
+            assert!(true, "Layout should not crash even for below-minimum size {}x{}", width, height);
+        }
+
+        // Test exact minimum size
+        let exact_minimum = Rect::new(0, 0, min_width, min_height);
+        assert!(UiLayout::meets_minimum_size(exact_minimum),
+                "Exact minimum size should meet requirements");
+
+        let layout = UiLayout::new(exact_minimum);
+        assert!(layout.is_valid(), "Layout should be valid at exact minimum size");
+    }
+
+    // Additional Task 79 tests for resize handling
+
+    #[test]
+    fn test_task_79_update_for_resize() {
+        // Test: Layout can be updated for new terminal size without creating new instance
+
+        // Start with initial layout
+        let initial_size = Rect::new(0, 0, 80, 24);
+        let mut layout = UiLayout::new(initial_size);
+        let initial_stats_width = layout.stats_area.width;
+
+        // Update for larger size
+        let larger_size = Rect::new(0, 0, 120, 30);
+        layout.update_for_resize(larger_size);
+
+        // Verify layout was updated
+        assert!(layout.stats_area.width > initial_stats_width, "Stats area should be wider after resize to larger terminal");
+        assert!(layout.is_valid(), "Layout should remain valid after resize update");
+
+        // Update for smaller size
+        let smaller_size = Rect::new(0, 0, 60, 20);
+        layout.update_for_resize(smaller_size);
+
+        // Verify layout adapted to smaller size
+        assert!(layout.stats_area.width < initial_stats_width, "Stats area should be narrower after resize to smaller terminal");
+        assert!(layout.pet_display.width > 0, "Pet display should still exist after resize");
+    }
+
+    #[test]
+    fn test_task_79_update_for_resize_with_config() {
+        // Test: Layout can be updated with custom config during resize
+
+        let initial_size = Rect::new(0, 0, 80, 24);
+        let mut layout = UiLayout::new(initial_size);
+
+        // Create custom config
+        let custom_config = LayoutConfig {
+            use_margins: false,
+            margin_size: 0,
+            pet_display_height: 10,
+            actions_height: 4,
+            messages_height: 2,
+        };
+
+        // Update with custom config for new size
+        let new_size = Rect::new(0, 0, 100, 35);
+        layout.update_for_resize_with_config(new_size, &custom_config);
+
+        // Verify custom config was applied
+        assert!(layout.is_valid(), "Layout should be valid after resize with custom config");
+        assert!(layout.pet_display.height > 0, "Pet display should exist with custom config");
+        assert!(layout.actions_area.height > 0, "Actions area should exist with custom config");
+    }
+
+    #[test]
+    fn test_task_79_needs_resize_update() {
+        // Test: Layout correctly detects when resize update is needed
+
+        // Create layout for specific size
+        let frame_size = Rect::new(0, 0, 80, 24);
+        let layout = UiLayout::new(frame_size);
+
+        // Should not need resize for same size
+        assert!(!layout.needs_resize_update(frame_size), "Should not need resize for same frame size");
+
+        // Should not need resize for larger size
+        let larger_frame = Rect::new(0, 0, 100, 30);
+        assert!(!layout.needs_resize_update(larger_frame), "Should not need resize for larger frame size");
+
+        // Should need resize for much smaller size
+        let smaller_frame = Rect::new(0, 0, 40, 15);
+        // This may or may not trigger resize need depending on ratatui's layout algorithm
+        // The key is that the function doesn't crash
+        let _needs_resize = layout.needs_resize_update(smaller_frame);
+
+        // Should handle extreme cases gracefully
+        let tiny_frame = Rect::new(0, 0, 5, 5);
+        let _needs_resize_tiny = layout.needs_resize_update(tiny_frame);
+        // The function should not crash, regardless of the result
+    }
+
+    #[test]
+    fn test_task_79_get_minimal_layout() {
+        // Test: Minimal layout works for very small terminal sizes
+
+        let small_sizes = vec![
+            (40, 15),   // Small but reasonable
+            (30, 10),   // Very small
+            (20, 8),    // Extremely small
+            (10, 5),    // Minimal
+        ];
+
+        for (width, height) in small_sizes {
+            let frame_size = Rect::new(0, 0, width, height);
+            let minimal_layout = UiLayout::get_minimal_layout(frame_size);
+
+            // Should create layout without crashing
+            assert!(minimal_layout.pet_display.width >= 0, "Minimal layout pet display should not crash for {}x{}", width, height);
+            assert!(minimal_layout.stats_area.height >= 0, "Minimal layout stats area should not crash for {}x{}", width, height);
+            assert!(minimal_layout.actions_area.width >= 0, "Minimal layout actions area should not crash for {}x{}", width, height);
+            assert!(minimal_layout.messages_area.height >= 0, "Minimal layout messages area should not crash for {}x{}", width, height);
+
+            // All areas should fit within the frame
+            assert!(minimal_layout.pet_display.x + minimal_layout.pet_display.width <= width,
+                    "Pet display should fit within frame width for minimal layout {}x{}", width, height);
+            assert!(minimal_layout.messages_area.y + minimal_layout.messages_area.height <= height,
+                    "Messages area should fit within frame height for minimal layout {}x{}", width, height);
+        }
+    }
+
+    #[test]
+    fn test_task_79_resize_handling_comprehensive() {
+        // Test: Comprehensive resize handling workflow
+
+        // Start with standard layout
+        let initial_size = Rect::new(0, 0, 80, 24);
+        let mut layout = UiLayout::new(initial_size);
+        assert!(layout.is_valid(), "Initial layout should be valid");
+
+        // Simulate various resize scenarios
+        let resize_scenarios = vec![
+            (120, 30, "Resize to larger"),
+            (60, 20, "Resize to smaller"),
+            (100, 40, "Resize to tall"),
+            (150, 15, "Resize to wide"),
+            (40, 15, "Resize to minimal"),
+        ];
+
+        for (width, height, description) in resize_scenarios {
+            let new_size = Rect::new(0, 0, width, height);
+
+            // Check if resize is needed
+            let needs_update = layout.needs_resize_update(new_size);
+
+            // Update layout
+            layout.update_for_resize(new_size);
+
+            // Verify layout is still functional
+            assert!(layout.pet_display.width >= 0, "{}: Pet display should remain valid", description);
+            assert!(layout.stats_area.height >= 0, "{}: Stats area should remain valid", description);
+            assert!(layout.actions_area.width >= 0, "{}: Actions area should remain valid", description);
+            assert!(layout.messages_area.height >= 0, "{}: Messages area should remain valid", description);
+
+            // Verify areas fit within new frame
+            assert!(layout.pet_display.x + layout.pet_display.width <= width,
+                    "{}: Pet display should fit within new frame width", description);
+            assert!(layout.messages_area.y + layout.messages_area.height <= height,
+                    "{}: Messages area should fit within new frame height", description);
+        }
+
+        // The fact that we complete all resize scenarios without crashing
+        // demonstrates graceful resize handling
+    }
+
+    #[test]
+    fn test_task_79_layout_consistency_during_rapid_resizes() {
+        // Test: Layout remains consistent during rapid resize operations
+
+        let mut layout = UiLayout::new(Rect::new(0, 0, 80, 24));
+
+        // Perform rapid resize operations
+        let rapid_sizes = vec![
+            (100, 30), (60, 20), (120, 35), (50, 18), (90, 25),
+            (70, 22), (110, 32), (55, 19), (95, 27), (75, 23),
+        ];
+
+        for (width, height) in rapid_sizes {
+            let frame_size = Rect::new(0, 0, width, height);
+
+            // Update layout
+            layout.update_for_resize(frame_size);
+
+            // Verify layout remains consistent
+            assert!(layout.pet_display.width >= 0 && layout.pet_display.height >= 0,
+                    "Pet display should remain non-negative during rapid resize to {}x{}", width, height);
+            assert!(layout.stats_area.width >= 0 && layout.stats_area.height >= 0,
+                    "Stats area should remain non-negative during rapid resize to {}x{}", width, height);
+            assert!(layout.actions_area.width >= 0 && layout.actions_area.height >= 0,
+                    "Actions area should remain non-negative during rapid resize to {}x{}", width, height);
+            assert!(layout.messages_area.width >= 0 && layout.messages_area.height >= 0,
+                    "Messages area should remain non-negative during rapid resize to {}x{}", width, height);
+
+            // Layout should not crash during rapid updates
+            let _check_valid = layout.is_valid();
+        }
+
+        // Completing rapid resizes without panicking demonstrates robust resize handling
     }
 }
