@@ -1,0 +1,695 @@
+/// Display manager for real-time UI updates in DigiPet TUI application
+///
+/// This module provides automatic display updates that react to pet stat changes
+/// in real-time, without requiring user input. It manages when and how the UI
+/// should be refreshed based on pet state transitions, stat changes, and evolution.
+use ratatui::{
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span, Text},
+    widgets::{Block, Borders, Paragraph},
+    Frame,
+};
+use crate::pet::{Pet, PetState};
+use crate::save::SaveData;
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content};
+use std::time::{Duration, Instant};
+
+/// Display manager for handling real-time UI updates
+pub struct DisplayManager {
+    /// Last known pet stats for change detection
+    last_pet_snapshot: Option<PetSnapshot>,
+    /// When the display was last refreshed
+    last_refresh: Instant,
+    /// Minimum time between display refreshes (to prevent excessive updates)
+    refresh_interval: Duration,
+    /// Whether the display needs a forced refresh
+    needs_refresh: bool,
+    /// Current status message to display
+    current_message: Option<StatusMessage>,
+    /// When the current message should expire
+    message_expires_at: Option<Instant>,
+}
+
+/// Snapshot of pet state for change detection
+#[derive(Clone, Debug, PartialEq)]
+struct PetSnapshot {
+    health: u8,
+    happiness: u8,
+    hunger: u8,
+    energy: u8,
+    cleanliness: u8,
+    state: PetState,
+    evolution_stage: crate::evolution::EvolutionStage,
+    evolution_points: u32,
+    is_sleeping: bool,
+}
+
+impl From<&Pet> for PetSnapshot {
+    fn from(pet: &Pet) -> Self {
+        Self {
+            health: pet.health,
+            happiness: pet.happiness,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            cleanliness: pet.cleanliness,
+            state: pet.calculate_state(),
+            evolution_stage: pet.evolution_stage,
+            evolution_points: pet.evolution_points,
+            is_sleeping: pet.is_sleeping,
+        }
+    }
+}
+
+impl DisplayManager {
+    /// Create a new display manager
+    ///
+    /// The display manager starts with no previous state and will refresh
+    /// on the first update call.
+    pub fn new() -> Self {
+        Self {
+            last_pet_snapshot: None,
+            last_refresh: Instant::now(),
+            refresh_interval: Duration::from_millis(100), // 10 FPS max
+            needs_refresh: true, // Force initial refresh
+            current_message: None,
+            message_expires_at: None,
+        }
+    }
+
+    /// Create a new display manager with custom refresh interval
+    ///
+    /// # Arguments
+    /// * `refresh_interval` - Minimum time between display refreshes
+    #[allow(dead_code)]
+    pub fn with_refresh_interval(refresh_interval: Duration) -> Self {
+        Self {
+            last_pet_snapshot: None,
+            last_refresh: Instant::now(),
+            refresh_interval,
+            needs_refresh: true,
+            current_message: None,
+            message_expires_at: None,
+        }
+    }
+
+    /// Check if the display needs updating based on pet state changes
+    ///
+    /// This is the core method that enables real-time updates without user input.
+    /// It compares the current pet state with the last known state and determines
+    /// if the display should be refreshed.
+    ///
+    /// # Arguments
+    /// * `pet` - The current pet to check for changes
+    ///
+    /// # Returns
+    /// `true` if the display should be updated, `false` if no update needed
+    pub fn needs_update(&mut self, pet: &Pet) -> bool {
+        let now = Instant::now();
+
+        // Check if message has expired and clear it
+        if let Some(expires_at) = self.message_expires_at {
+            if now >= expires_at {
+                self.current_message = None;
+                self.message_expires_at = None;
+                self.needs_refresh = true;
+            }
+        }
+
+        // Check if minimum refresh interval has passed
+        let time_based_refresh = now.duration_since(self.last_refresh) >= self.refresh_interval;
+
+        // Check if pet state has changed significantly
+        let current_snapshot = PetSnapshot::from(pet);
+        let state_changed = match &self.last_pet_snapshot {
+            None => true, // First update
+            Some(last) => *last != current_snapshot,
+        };
+
+        // Check if we have a forced refresh request
+        let forced_refresh = self.needs_refresh;
+
+        // Update should occur if we have significant changes and enough time has passed,
+        // OR if this is a forced refresh (which ignores time intervals)
+        let should_update = forced_refresh || (time_based_refresh && state_changed);
+
+        if should_update {
+            self.last_pet_snapshot = Some(current_snapshot);
+            self.last_refresh = now;
+            self.needs_refresh = false;
+        }
+
+        should_update
+    }
+
+    /// Force a display refresh on the next update check
+    ///
+    /// This can be called when external events (like user actions) require
+    /// an immediate display update.
+    #[allow(dead_code)]
+    pub fn force_refresh(&mut self) {
+        self.needs_refresh = true;
+    }
+
+    /// Add a temporary status message to be displayed
+    ///
+    /// The message will be shown for the specified duration and then automatically
+    /// cleared. This is useful for showing action feedback without user input.
+    ///
+    /// # Arguments
+    /// * `message` - The message to display
+    /// * `duration` - How long to show the message
+    #[allow(dead_code)]
+    pub fn add_message(&mut self, message: StatusMessage, duration: Duration) {
+        self.current_message = Some(message);
+        self.message_expires_at = Some(Instant::now() + duration);
+        self.needs_refresh = true;
+    }
+
+    /// Clear any current status message
+    #[allow(dead_code)]
+    pub fn clear_message(&mut self) {
+        self.current_message = None;
+        self.message_expires_at = None;
+        self.needs_refresh = true;
+    }
+
+    /// Update and render the display if needed
+    ///
+    /// This is the main method that should be called in the game loop.
+    /// It checks if updates are needed and renders the display accordingly.
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `save_data` - The current pet save data
+    ///
+    /// # Returns
+    /// `true` if the display was updated, `false` if no update was needed
+    pub fn update_and_render(&mut self, frame: &mut Frame, save_data: &SaveData) -> bool {
+        // Check if message has expired
+        if let Some(expires_at) = self.message_expires_at {
+            if Instant::now() >= expires_at {
+                self.current_message = None;
+                self.message_expires_at = None;
+                self.needs_refresh = true;
+            }
+        }
+
+        // Check if we need to update
+        if !self.needs_update(&save_data.pet) {
+            return false;
+        }
+
+        // Render the updated display
+        self.render_display(frame, save_data);
+        true
+    }
+
+    /// Render the complete display
+    ///
+    /// This renders all UI components with the current pet state.
+    /// The layout is similar to the main.rs draw_ui function but uses
+    /// the proper UI components.
+    fn render_display(&self, frame: &mut Frame, save_data: &SaveData) {
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .margin(1)
+            .constraints([
+                Constraint::Length(3), // Title
+                Constraint::Length(8), // Pet display area
+                Constraint::Min(6),    // Stats area (expandable)
+                Constraint::Length(5), // Actions area
+                Constraint::Length(3), // Status message area
+            ])
+            .split(frame.size());
+
+        // Title
+        self.render_title(frame, chunks[0]);
+
+        // Pet display
+        self.render_pet_display(frame, chunks[1], save_data);
+
+        // Stats display using StatBars component
+        self.render_stats(frame, chunks[2], &save_data.pet);
+
+        // Actions display
+        self.render_actions(frame, chunks[3]);
+
+        // Status messages
+        if let Some(message) = &self.current_message {
+            self.render_status_message(frame, chunks[4], message);
+        } else {
+            self.render_help(frame, chunks[4]);
+        }
+    }
+
+    /// Render the title area
+    fn render_title(&self, frame: &mut Frame, area: Rect) {
+        let title = Paragraph::new("DigiPet - Virtual Pet TUI Application")
+            .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+            .block(Block::default().borders(Borders::ALL))
+            .alignment(Alignment::Center);
+        frame.render_widget(title, area);
+    }
+
+    /// Render the pet display area with sprite and basic info
+    fn render_pet_display(&self, frame: &mut Frame, area: Rect, save_data: &SaveData) {
+        let pet = &save_data.pet;
+        let state = save_data.pet_state;
+
+        // Get pet sprite content
+        let sprite_content = get_sprite_content(&pet);
+        let sprite_lines: Vec<String> = sprite_content
+            .lines()
+            .map(|line| line.to_string())
+            .collect();
+
+        // Create display content
+        let mut content_lines = vec![
+            Line::from(vec![
+                Span::raw("Status: "),
+                Span::styled(
+                    format!("{:?}", state),
+                    Style::default().fg(self.get_state_color(&state))
+                ),
+            ]),
+            Line::from(vec![
+                Span::raw("Stage: "),
+                Span::styled(
+                    format!("{:?}", pet.evolution_stage),
+                    Style::default().fg(Color::Magenta)
+                ),
+            ]),
+            Line::from(""), // Empty line before sprite
+        ];
+
+        // Add sprite lines
+        for sprite_line in sprite_lines {
+            content_lines.push(Line::from(Span::styled(
+                sprite_line,
+                Style::default().fg(Color::Green)
+            )));
+        }
+
+        let pet_display = Paragraph::new(Text::from(content_lines))
+            .block(Block::default().borders(Borders::ALL).title("Pet"))
+            .alignment(Alignment::Center);
+
+        frame.render_widget(pet_display, area);
+    }
+
+    /// Render the stats area using StatBars component
+    fn render_stats(&self, frame: &mut Frame, area: Rect, pet: &Pet) {
+        let mut stat_bars = StatBars::new(area)
+            .with_title("Pet Stats")
+            .with_values(true);
+
+        stat_bars.render(frame, pet);
+    }
+
+    /// Render the actions menu
+    fn render_actions(&self, frame: &mut Frame, area: Rect) {
+        let actions_text = vec![
+            Line::from("Available Actions:"),
+            Line::from("1. Feed   2. Play   3. Train   4. Clean   5. Sleep"),
+            Line::from(""),
+            Line::from(Span::styled("Press number key to perform action", Style::default().fg(Color::Gray))),
+        ];
+
+        let actions = Paragraph::new(Text::from(actions_text))
+            .style(Style::default().fg(Color::White))
+            .block(Block::default().borders(Borders::ALL).title("Actions"));
+
+        frame.render_widget(actions, area);
+    }
+
+    /// Render a status message
+    fn render_status_message(&self, frame: &mut Frame, area: Rect, message: &StatusMessage) {
+        let color = if message.is_error {
+            Color::Red
+        } else {
+            match message.message_type {
+                MessageType::ActionResult => Color::Green,
+                MessageType::Notification => Color::Cyan,
+                MessageType::System => Color::Yellow,
+            }
+        };
+
+        let status = Paragraph::new(message.content.clone())
+            .style(Style::default().fg(color))
+            .block(Block::default().borders(Borders::ALL).title("Status"))
+            .alignment(Alignment::Center);
+
+        frame.render_widget(status, area);
+    }
+
+    /// Render help text when no status message is active
+    fn render_help(&self, frame: &mut Frame, area: Rect) {
+        let help = Paragraph::new("Press 'q' or ESC to quit • Numbers 1-5 for actions")
+            .style(Style::default().fg(Color::Gray))
+            .block(Block::default().borders(Borders::ALL).title("Help"))
+            .alignment(Alignment::Center);
+
+        frame.render_widget(help, area);
+    }
+
+    /// Get color for pet state display
+    fn get_state_color(&self, state: &PetState) -> Color {
+        match state {
+            PetState::Happy => Color::Green,
+            PetState::Sad => Color::Yellow,
+            PetState::Sick => Color::Red,
+            PetState::Sleeping => Color::Blue,
+            PetState::Dead => Color::DarkGray,
+        }
+    }
+
+    /// Get statistics about display updates (for debugging/testing)
+    #[allow(dead_code)]
+    pub fn get_stats(&self) -> DisplayStats {
+        DisplayStats {
+            has_previous_snapshot: self.last_pet_snapshot.is_some(),
+            last_refresh: self.last_refresh,
+            refresh_interval: self.refresh_interval,
+            needs_refresh: self.needs_refresh,
+            has_message: self.current_message.is_some(),
+        }
+    }
+}
+
+impl Default for DisplayManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Statistics about the display manager state (for testing/debugging)
+#[derive(Debug, Clone)]
+pub struct DisplayStats {
+    pub has_previous_snapshot: bool,
+    pub last_refresh: Instant,
+    pub refresh_interval: Duration,
+    pub needs_refresh: bool,
+    pub has_message: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pet::{Pet, PetState};
+    use crate::save::SaveData;
+    use std::thread;
+
+    fn create_test_pet() -> Pet {
+        Pet::new()
+    }
+
+    fn create_test_save_data() -> SaveData {
+        let pet = create_test_pet();
+        let state = pet.calculate_state();
+        SaveData::new(pet, state)
+    }
+
+    #[test]
+    fn test_display_manager_creation() {
+        let manager = DisplayManager::new();
+        let stats = manager.get_stats();
+
+        assert!(!stats.has_previous_snapshot, "New manager should have no previous snapshot");
+        assert!(stats.needs_refresh, "New manager should need initial refresh");
+        assert!(!stats.has_message, "New manager should have no message");
+    }
+
+    #[test]
+    fn test_display_manager_with_custom_refresh_interval() {
+        let custom_interval = Duration::from_millis(200);
+        let manager = DisplayManager::with_refresh_interval(custom_interval);
+        let stats = manager.get_stats();
+
+        assert_eq!(stats.refresh_interval, custom_interval, "Should use custom refresh interval");
+    }
+
+    #[test]
+    fn test_needs_update_initial_call() {
+        let mut manager = DisplayManager::new();
+        let pet = create_test_pet();
+
+        // First call should always need update
+        assert!(manager.needs_update(&pet), "Initial call should need update");
+
+        // Immediate second call should not need update (time-based restriction)
+        assert!(!manager.needs_update(&pet), "Immediate second call should not need update");
+    }
+
+    #[test]
+    fn test_needs_update_on_stat_change() {
+        let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+        let mut pet = create_test_pet();
+
+        // Initial update
+        assert!(manager.needs_update(&pet), "Initial update should be needed");
+
+        // Wait for refresh interval
+        thread::sleep(Duration::from_millis(2));
+
+        // No change, should not need update
+        assert!(!manager.needs_update(&pet), "No change should not need update");
+
+        // Change pet health
+        pet.set_health(30);
+
+        // Should need update due to stat change
+        assert!(manager.needs_update(&pet), "Stat change should trigger update");
+    }
+
+    #[test]
+    fn test_needs_update_on_state_change() {
+        let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+        let mut pet = create_test_pet();
+
+        // Initial update
+        assert!(manager.needs_update(&pet), "Initial update should be needed");
+
+        // Wait and change pet health to trigger state change
+        thread::sleep(Duration::from_millis(2));
+        pet.set_health(5); // Low health should change state
+
+        // Should need update due to state change
+        assert!(manager.needs_update(&pet), "State change should trigger update");
+    }
+
+    #[test]
+    fn test_force_refresh() {
+        let mut manager = DisplayManager::new();
+        let pet = create_test_pet();
+
+        // Do initial update
+        manager.needs_update(&pet);
+
+        // Should not need immediate update
+        assert!(!manager.needs_update(&pet), "Should not need immediate update");
+
+        // Force refresh
+        manager.force_refresh();
+
+        // Should now need update
+        assert!(manager.needs_update(&pet), "Should need update after force refresh");
+    }
+
+    #[test]
+    fn test_add_message() {
+        let mut manager = DisplayManager::new();
+        let message = StatusMessage::notification("Test message".to_string());
+        let duration = Duration::from_millis(100);
+
+        // Add message
+        manager.add_message(message.clone(), duration);
+
+        let stats = manager.get_stats();
+        assert!(stats.has_message, "Should have message after adding");
+        assert!(stats.needs_refresh, "Should need refresh after adding message");
+        assert_eq!(manager.current_message.as_ref().unwrap().content, "Test message");
+    }
+
+    #[test]
+    fn test_clear_message() {
+        let mut manager = DisplayManager::new();
+        let message = StatusMessage::notification("Test message".to_string());
+
+        // Add and then clear message
+        manager.add_message(message, Duration::from_millis(100));
+        manager.clear_message();
+
+        let stats = manager.get_stats();
+        assert!(!stats.has_message, "Should not have message after clearing");
+        assert!(stats.needs_refresh, "Should need refresh after clearing message");
+    }
+
+    #[test]
+    fn test_message_expiration() {
+        let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+        let pet = create_test_pet();
+
+        // Add a short-lived message
+        let message = StatusMessage::notification("Expiring message".to_string());
+        manager.add_message(message, Duration::from_millis(10));
+
+        // Should have message initially
+        assert!(manager.get_stats().has_message, "Should have message initially");
+
+        // Wait for message to expire
+        thread::sleep(Duration::from_millis(15));
+
+        // Create a mock frame for testing (this is a simplified test)
+        // In real usage, this would be called with actual frame from ratatui
+        let should_update = manager.needs_update(&pet);
+
+        // Message should be expired and cleared
+        assert!(!manager.get_stats().has_message, "Message should have expired");
+        assert!(should_update, "Should need update after message expiration");
+    }
+
+    #[test]
+    fn test_pet_snapshot_creation() {
+        let pet = create_test_pet();
+        let snapshot = PetSnapshot::from(&pet);
+
+        assert_eq!(snapshot.health, pet.health);
+        assert_eq!(snapshot.happiness, pet.happiness);
+        assert_eq!(snapshot.hunger, pet.hunger);
+        assert_eq!(snapshot.energy, pet.energy);
+        assert_eq!(snapshot.cleanliness, pet.cleanliness);
+        assert_eq!(snapshot.state, pet.calculate_state());
+        assert_eq!(snapshot.evolution_stage, pet.evolution_stage);
+        assert_eq!(snapshot.evolution_points, pet.evolution_points);
+        assert_eq!(snapshot.is_sleeping, pet.is_sleeping);
+    }
+
+    #[test]
+    fn test_pet_snapshot_equality() {
+        let pet1 = create_test_pet();
+        let mut pet2 = create_test_pet();
+
+        let snapshot1 = PetSnapshot::from(&pet1);
+        let snapshot2 = PetSnapshot::from(&pet2);
+
+        // Should be equal initially
+        assert_eq!(snapshot1, snapshot2);
+
+        // Change pet2 and check inequality
+        pet2.set_health(30);
+        let snapshot3 = PetSnapshot::from(&pet2);
+
+        assert_ne!(snapshot1, snapshot3);
+    }
+
+    #[test]
+    fn test_display_manager_default() {
+        let manager1 = DisplayManager::new();
+        let manager2 = DisplayManager::default();
+
+        let stats1 = manager1.get_stats();
+        let stats2 = manager2.get_stats();
+
+        assert_eq!(stats1.refresh_interval, stats2.refresh_interval);
+        assert_eq!(stats1.needs_refresh, stats2.needs_refresh);
+        assert_eq!(stats1.has_message, stats2.has_message);
+    }
+
+    // QA validation tests based on Task 66 acceptance criteria
+
+    #[test]
+    fn test_task66_ui_updates_automatically_without_user_input() {
+        // Test: "UI updates automatically as pet stats change, without user input required"
+        let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+        let mut pet = create_test_pet();
+
+        // Initial state
+        assert!(manager.needs_update(&pet), "Should need initial update");
+
+        // Wait for refresh interval
+        thread::sleep(Duration::from_millis(2));
+
+        // Change pet stats (simulating automatic decay without user input)
+        pet.update(1.0); // Simulate 1 hour of decay - this will cause visible stat changes
+
+        // Display manager should detect the change and need update
+        assert!(manager.needs_update(&pet), "Should automatically detect stat changes");
+
+        // No user input was required - the system detected changes automatically
+        let stats = manager.get_stats();
+        assert!(stats.has_previous_snapshot, "Should track previous state for change detection");
+    }
+
+    #[test]
+    fn test_task66_real_time_display_updates_core_functionality() {
+        // Test the core real-time update functionality
+        let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+        let mut pet = create_test_pet();
+
+        // Test various types of automatic changes
+
+        // 1. Health change
+        let initial_health = pet.health;
+        pet.set_health((initial_health as i16) - 10);
+        thread::sleep(Duration::from_millis(2));
+        assert!(manager.needs_update(&pet), "Should detect health changes automatically");
+
+        // 2. Happiness change
+        let initial_happiness = pet.happiness;
+        pet.set_happiness((initial_happiness as i16) - 15);
+        thread::sleep(Duration::from_millis(2));
+        assert!(manager.needs_update(&pet), "Should detect happiness changes automatically");
+
+        // 3. Evolution stage change
+        pet.evolution_points = 100;
+        thread::sleep(Duration::from_millis(2));
+        assert!(manager.needs_update(&pet), "Should detect evolution changes automatically");
+
+        // 4. Sleep state change
+        pet.is_sleeping = true;
+        pet.sleep_start_time = Some(chrono::Utc::now());
+        thread::sleep(Duration::from_millis(2));
+        assert!(manager.needs_update(&pet), "Should detect sleep state changes automatically");
+    }
+
+    #[test]
+    fn test_task66_acceptance_criteria_comprehensive() {
+        // Comprehensive test for Task 66: "UI updates automatically as pet stats change, without user input required"
+
+        let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
+        let mut pet = create_test_pet();
+        let mut save_data = SaveData::new(pet.clone(), pet.calculate_state());
+
+        // Verify initial state
+        assert!(manager.needs_update(&pet), "Initial display update should be needed");
+
+        // Simulate automatic pet stat decay (no user input)
+        thread::sleep(Duration::from_millis(2));
+        save_data.pet.update(1.0); // 1 hour of decay
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        // Display manager should automatically detect changes
+        let needs_update = manager.needs_update(&save_data.pet);
+        assert!(needs_update, "Display should automatically update when pet stats change");
+
+        // Verify the system tracks changes without user interaction
+        let stats = manager.get_stats();
+        assert!(stats.has_previous_snapshot, "Should maintain state tracking for automatic updates");
+
+        // Test that multiple changes are detected
+        thread::sleep(Duration::from_millis(2));
+        save_data.pet.adjust_happiness(-5);
+        save_data.pet.adjust_energy(-10);
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        assert!(manager.needs_update(&save_data.pet), "Should detect multiple simultaneous changes");
+
+        // Test that the system works without any user input calls
+        // (This test doesn't call any user input simulation functions)
+        thread::sleep(Duration::from_millis(2));
+        save_data.pet.evolution_points += 10;
+
+        assert!(manager.needs_update(&save_data.pet), "Real-time updates should work without user input");
+    }
+}

@@ -3,6 +3,7 @@
 /// This module contains all user interface components and layout management
 /// for the terminal-based user interface.
 pub mod action_menu;
+pub mod display_manager;
 pub mod layout;
 pub mod pet_display;
 pub mod sprite_renderer;
@@ -11,6 +12,7 @@ pub mod stats_panel;
 pub mod status_area;
 
 pub use action_menu::ActionMenu;
+pub use display_manager::{DisplayManager, DisplayStats};
 pub use layout::{UiLayout, LayoutConfig};
 pub use pet_display::PetDisplay;
 pub use sprite_renderer::{SpriteRenderer, render_pet_sprite, get_sprite_content, get_sprite_info};
