@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use crate::evolution::EvolutionStage;
 
 /// Pet struct representing a virtual pet with basic stats
 ///
@@ -23,21 +24,32 @@ pub struct Pet {
     pub cleanliness: u8,
     /// When the pet was last updated (for offline time tracking)
     pub last_updated: DateTime<Utc>,
+    /// Current evolution stage of the pet
+    pub evolution_stage: EvolutionStage,
+    /// When the pet was born (for age calculation)
+    pub birth_time: DateTime<Utc>,
+    /// Evolution points accumulated through care and actions
+    pub evolution_points: u32,
 }
 
 impl Pet {
     /// Creates a new Pet with balanced default starting stats
     /// All stats are initialized to 50, representing a healthy, balanced state
     /// The last_updated timestamp is set to the current time
+    /// Evolution starts at Egg stage with birth_time set to current time
     #[allow(dead_code)]
     pub fn new() -> Self {
+        let now = Utc::now();
         Pet {
             happiness: 50,
             health: 50,
             hunger: 50,
             energy: 50,
             cleanliness: 50,
-            last_updated: Utc::now(),
+            last_updated: now,
+            evolution_stage: EvolutionStage::default(), // Starts as Egg
+            birth_time: now,
+            evolution_points: 0,
         }
     }
 
@@ -280,13 +292,17 @@ mod tests {
 
     /// Helper function to create a Pet with fixed timestamp for testing
     fn create_test_pet(happiness: u8, health: u8, hunger: u8, energy: u8, cleanliness: u8) -> Pet {
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         Pet {
             happiness,
             health,
             hunger,
             energy,
             cleanliness,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(), // Egg
+            birth_time: test_time,
+            evolution_points: 0,
         }
     }
 
@@ -941,13 +957,17 @@ mod tests {
     #[test]
     fn test_calculate_state_sad_very_low_happiness() {
         // Pet with happiness below 30 should be Sad
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet = Pet {
             happiness: 25,  // Sad condition - below threshold
             health: 70,
             hunger: 60,
             energy: 50,
             cleanliness: 80,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -956,13 +976,17 @@ mod tests {
     #[test]
     fn test_calculate_state_sad_multiple_low_stats() {
         // Pet with 3+ low stats (≤40) should be Sad
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet = Pet {
             happiness: 50,  // Not low
             health: 40,     // Low
             hunger: 35,     // Low
             energy: 30,     // Low
             cleanliness: 60, // Not low
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -971,13 +995,17 @@ mod tests {
     #[test]
     fn test_calculate_state_sad_all_stats_low() {
         // Pet with all stats low should be Sad
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet = Pet {
             happiness: 40,  // Low
             health: 35,     // Low
             hunger: 30,     // Low
             energy: 25,     // Low
             cleanliness: 40, // Low
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Sad);
@@ -1010,13 +1038,17 @@ mod tests {
     #[test]
     fn test_calculate_state_happy_mixed_stats() {
         // Pet with mixed stats that don't trigger other conditions should be Happy
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet = Pet {
             happiness: 45,  // Above sad threshold
             health: 50,     // Above sick threshold
             hunger: 60,     // Good
             energy: 30,     // Low but only 2 low stats total
             cleanliness: 70, // Good
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         assert_eq!(pet.calculate_state(), PetState::Happy);
@@ -1031,24 +1063,32 @@ mod tests {
         assert_ne!(pet_not_sick.calculate_state(), PetState::Sick);
 
         // Happiness at 31 should not be sad (needs ≤30)
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet_not_sad = Pet {
             happiness: 31,  // Just above sad threshold
             health: 50,
             hunger: 50,
             energy: 50,
             cleanliness: 50,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
         assert_ne!(pet_not_sad.calculate_state(), PetState::Sad);
 
         // Only 1 critical stat should not be sick (needs ≥2)
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet_one_critical = Pet {
             happiness: 5,   // Critical
             health: 50,
             hunger: 50,
             energy: 50,
             cleanliness: 50,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
         assert_ne!(pet_one_critical.calculate_state(), PetState::Sick);
     }
@@ -1199,13 +1239,17 @@ mod tests {
     #[test]
     fn test_update_state_priority_handling() {
         // Test that update properly handles state priority (Dead > Sick > Sad > Happy)
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let mut pet = Pet {
             happiness: 25,  // Would be sad
             health: 15,     // Would be sick
             hunger: 5,      // Critical
             energy: 5,      // Critical (2 critical stats would be sick)
             cleanliness: 30,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         let updated_state = pet.update(0.5); // Small decay
@@ -1260,13 +1304,17 @@ mod tests {
 
     #[test]
     fn test_pet_dead_state_overrides_other_conditions() {
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let mut pet = Pet {
             happiness: 100, // Perfect happiness
             health: 0,      // Dead
             hunger: 100,    // Perfect hunger
             energy: 100,    // Perfect energy
             cleanliness: 100, // Perfect cleanliness
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         // Even with perfect other stats, dead should take priority
@@ -1487,13 +1535,17 @@ mod tests {
         assert_eq!(pet_one_critical.calculate_state(), PetState::Sad);
 
         // Test pets with exactly 2 critical stats (should be sick)
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet_two_critical = Pet {
             happiness: 10,  // Critical
             health: 50,
             hunger: 10,     // Critical
             energy: 50,
             cleanliness: 50,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
         assert_eq!(pet_two_critical.calculate_state(), PetState::Sick);
 
@@ -1538,13 +1590,17 @@ mod tests {
         // Test all possible state transitions in sequence
 
         // Start with a pet that will go through multiple state changes
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let mut pet = Pet {
             happiness: 35,  // Will become sad after some decay
             health: 25,     // Will become sick after more decay
             hunger: 40,
             energy: 45,
             cleanliness: 30,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
 
         // Check initial state - let's see what it actually is
@@ -1602,36 +1658,48 @@ mod tests {
         // Test specific stat combinations that are at boundaries between states
 
         // Pet with stats that put it exactly at Sick/Sad boundary
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet_sick_sad_boundary = Pet {
             happiness: 30,  // Exactly at sad threshold
             health: 20,     // Exactly at sick threshold
             hunger: 50,
             energy: 50,
             cleanliness: 50,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
         // Sick should take priority over Sad
         assert_eq!(pet_sick_sad_boundary.calculate_state(), PetState::Sick);
 
         // Pet with exactly the minimum stats to avoid being Sad
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet_barely_happy = Pet {
             happiness: 31,  // Just above sad threshold
             health: 50,
             hunger: 41,     // Just above low threshold
             energy: 41,     // Just above low threshold (only 2 low stats)
             cleanliness: 50,
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
         assert_eq!(pet_barely_happy.calculate_state(), PetState::Happy);
 
         // Pet that should be Sad due to multiple low stats (not happiness)
+        let test_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
         let pet_sad_multi_low = Pet {
             happiness: 50,  // Above sad threshold
             health: 40,     // Low
             hunger: 40,     // Low
             energy: 40,     // Low
             cleanliness: 40, // Low (4 low stats ≥3)
-            last_updated: chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc),
+            last_updated: test_time,
+            evolution_stage: EvolutionStage::default(),
+            birth_time: test_time,
+            evolution_points: 0,
         };
         assert_eq!(pet_sad_multi_low.calculate_state(), PetState::Sad);
     }
@@ -1856,5 +1924,85 @@ mod tests {
 
         // Clean up
         let _ = fs::remove_file(&test_file);
+    }
+
+    // Tests for evolution fields integration (Task 20)
+
+    #[test]
+    fn test_pet_new_initializes_evolution_fields() {
+        let pet = Pet::new();
+
+        // Verify evolution fields are properly initialized
+        assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
+        assert_eq!(pet.evolution_points, 0);
+
+        // Birth time should be close to current time (within 1 second)
+        let now = Utc::now();
+        let time_diff = now.signed_duration_since(pet.birth_time).num_milliseconds().abs();
+        assert!(time_diff < 1000, "Birth time should be close to current time");
+
+        // Birth time and last_updated should be very close
+        let update_diff = pet.last_updated.signed_duration_since(pet.birth_time).num_milliseconds().abs();
+        assert!(update_diff < 1000, "Birth time and last_updated should be close");
+    }
+
+    #[test]
+    fn test_pet_evolution_fields_serialization() {
+        // Test that evolution fields can be serialized and deserialized
+        let mut pet = Pet::new();
+        pet.evolution_stage = EvolutionStage::Child;
+        pet.evolution_points = 150;
+
+        // Serialize to JSON
+        let serialized = serde_json::to_string(&pet).expect("Should serialize");
+
+        // Deserialize from JSON
+        let deserialized: Pet = serde_json::from_str(&serialized).expect("Should deserialize");
+
+        // Verify evolution fields are preserved
+        assert_eq!(deserialized.evolution_stage, EvolutionStage::Child);
+        assert_eq!(deserialized.evolution_points, 150);
+        assert_eq!(deserialized.birth_time, pet.birth_time);
+    }
+
+    #[test]
+    fn test_create_test_pet_helper_evolution_fields() {
+        let pet = create_test_pet(75, 80, 60, 85, 70);
+
+        // Verify helper function initializes evolution fields
+        assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
+        assert_eq!(pet.evolution_points, 0);
+
+        // Birth time should match the fixed test time
+        let expected_time = chrono::DateTime::parse_from_rfc3339("2026-02-16T12:00:00Z").unwrap().with_timezone(&Utc);
+        assert_eq!(pet.birth_time, expected_time);
+    }
+
+    #[test]
+    fn test_pet_evolution_fields_are_public() {
+        let mut pet = Pet::new();
+
+        // Test that we can read and modify evolution fields
+        assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
+        pet.evolution_stage = EvolutionStage::Adult;
+        assert_eq!(pet.evolution_stage, EvolutionStage::Adult);
+
+        assert_eq!(pet.evolution_points, 0);
+        pet.evolution_points = 500;
+        assert_eq!(pet.evolution_points, 500);
+
+        // Birth time should be modifiable
+        let new_birth_time = Utc::now() - chrono::Duration::hours(24);
+        pet.birth_time = new_birth_time;
+        assert_eq!(pet.birth_time, new_birth_time);
+    }
+
+    #[test]
+    fn test_pet_evolution_stage_default() {
+        let pet = Pet::new();
+
+        // Verify that new pets start at Egg stage (default)
+        assert_eq!(pet.evolution_stage, EvolutionStage::default());
+        assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
     }
 }

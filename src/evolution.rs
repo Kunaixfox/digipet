@@ -3,7 +3,6 @@
 /// This module defines the evolution stages that a pet can progress through
 /// during its lifetime, from egg to elder. Each stage represents a different
 /// phase of the pet's development and may have different requirements for care.
-
 /// Represents the different evolution stages of a pet
 ///
 /// Pets progress through these stages based on age, care quality, and evolution points:
