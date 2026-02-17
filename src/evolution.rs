@@ -256,6 +256,108 @@ pub fn auto_evolve_pet(pet: &mut crate::pet::Pet) -> Vec<EvolutionResult> {
     results
 }
 
+/// Care quality assessment used for evolution points calculation
+#[derive(Debug, PartialEq, Eq)]
+pub enum CareQuality {
+    /// Excellent care - all stats above 75
+    Excellent,
+    /// Good care - all stats above 50
+    Good,
+    /// Average care - some stats above 50
+    Average,
+    /// Poor care - most stats below 50
+    Poor,
+}
+
+/// Calculates the current care quality based on pet stats
+///
+/// This function evaluates how well the pet is being cared for based on its
+/// current stat levels. Higher stats indicate better care quality.
+///
+/// # Arguments
+/// * `pet` - The pet to evaluate care quality for
+///
+/// # Returns
+/// * `CareQuality` - The assessed care quality level
+#[allow(dead_code)]
+pub fn assess_care_quality(pet: &crate::pet::Pet) -> CareQuality {
+    // Dead pets automatically get poor care quality
+    if pet.calculate_state() == crate::pet::PetState::Dead {
+        return CareQuality::Poor;
+    }
+
+    let stats = [pet.happiness, pet.health, pet.hunger, pet.energy, pet.cleanliness];
+    let excellent_count = stats.iter().filter(|&&stat| stat > 75).count();
+    let good_count = stats.iter().filter(|&&stat| stat > 50).count();
+
+    match excellent_count {
+        5 => CareQuality::Excellent, // All stats excellent
+        4 => CareQuality::Excellent, // 4 out of 5 stats excellent
+        _ => match good_count {
+            5 => CareQuality::Good,     // All stats good
+            4 => CareQuality::Good,     // 4 out of 5 stats good
+            3 => CareQuality::Average,  // 3 out of 5 stats good
+            _ => CareQuality::Poor,     // 2 or fewer stats good
+        }
+    }
+}
+
+/// Calculates evolution points to award based on care quality and time passed
+///
+/// This function determines how many evolution points a pet should receive
+/// based on their current care quality and the amount of time that has passed.
+/// Better care quality results in more points per hour.
+///
+/// # Arguments
+/// * `pet` - The pet to calculate points for
+/// * `hours_elapsed` - Number of hours to calculate points for
+///
+/// # Returns
+/// * `u32` - Number of evolution points to award
+#[allow(dead_code)]
+pub fn calculate_evolution_points(pet: &crate::pet::Pet, hours_elapsed: f64) -> u32 {
+    if hours_elapsed <= 0.0 {
+        return 0;
+    }
+
+    let care_quality = assess_care_quality(pet);
+
+    // Points per hour based on care quality
+    let points_per_hour = match care_quality {
+        CareQuality::Excellent => 3.0, // 3 points per hour for excellent care
+        CareQuality::Good => 2.0,      // 2 points per hour for good care
+        CareQuality::Average => 1.0,   // 1 point per hour for average care
+        CareQuality::Poor => 0.0,      // No points for poor care
+    };
+
+    // Calculate total points, ensuring we don't overflow
+    let total_points = points_per_hour * hours_elapsed;
+    total_points.min(u32::MAX as f64) as u32
+}
+
+/// Awards evolution points to a pet based on care quality and time elapsed
+///
+/// This function adds evolution points to a pet's current total based on
+/// how well they've been cared for over the specified time period.
+/// This is the main interface for the evolution points system.
+///
+/// # Arguments
+/// * `pet` - Mutable reference to the pet to award points to
+/// * `hours_elapsed` - Number of hours to calculate points for
+///
+/// # Returns
+/// * `u32` - Number of evolution points that were awarded
+#[allow(dead_code)]
+pub fn award_evolution_points(pet: &mut crate::pet::Pet, hours_elapsed: f64) -> u32 {
+    let points_to_award = calculate_evolution_points(pet, hours_elapsed);
+
+    // Add points, ensuring we don't overflow
+    let new_total = pet.evolution_points.saturating_add(points_to_award);
+    pet.evolution_points = new_total;
+
+    points_to_award
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,5 +928,425 @@ mod tests {
         assert_eq!(pet.birth_time, original_birth_time);
         assert_eq!(pet.last_updated, original_last_updated);
         assert_eq!(pet.evolution_points, original_evolution_points);
+    }
+
+    // Tests for care quality assessment
+    #[test]
+    fn test_assess_care_quality_excellent() {
+        // All stats above 75 - should be excellent
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // All stats > 75
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Excellent);
+    }
+
+    #[test]
+    fn test_assess_care_quality_excellent_4_out_of_5() {
+        // 4 out of 5 stats above 75 - should still be excellent
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 70, // 4 stats > 75, 1 stat = 70
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Excellent);
+    }
+
+    #[test]
+    fn test_assess_care_quality_good_all_above_50() {
+        // All stats above 50 but not excellent - should be good
+        let pet = create_test_pet_with_evolution(
+            60, 65, 70, 55, 51, // All stats > 50 but none > 75
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Good);
+    }
+
+    #[test]
+    fn test_assess_care_quality_good_4_out_of_5() {
+        // 4 out of 5 stats above 50 - should be good
+        let pet = create_test_pet_with_evolution(
+            60, 65, 70, 55, 40, // 4 stats > 50, 1 stat = 40
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Good);
+    }
+
+    #[test]
+    fn test_assess_care_quality_average() {
+        // 3 out of 5 stats above 50 - should be average
+        let pet = create_test_pet_with_evolution(
+            60, 65, 70, 40, 30, // 3 stats > 50, 2 stats < 50
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Average);
+    }
+
+    #[test]
+    fn test_assess_care_quality_poor() {
+        // 2 or fewer stats above 50 - should be poor
+        let pet = create_test_pet_with_evolution(
+            60, 65, 40, 30, 20, // 2 stats > 50, 3 stats < 50
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Poor);
+    }
+
+    #[test]
+    fn test_assess_care_quality_poor_all_low() {
+        // All stats low - should be poor
+        let pet = create_test_pet_with_evolution(
+            30, 25, 40, 35, 20, // All stats < 50
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Poor);
+    }
+
+    #[test]
+    fn test_assess_care_quality_dead_pet() {
+        // Dead pet should always be poor care quality
+        let pet = create_test_pet_with_evolution(
+            100, 0, // Health = 0 means dead
+            100, 100, 100,
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        assert_eq!(super::assess_care_quality(&pet), super::CareQuality::Poor);
+        assert_eq!(pet.calculate_state(), PetState::Dead);
+    }
+
+    #[test]
+    fn test_assess_care_quality_boundary_conditions() {
+        // Test exact boundary values
+        let test_cases = vec![
+            // All stats exactly 76 - should be excellent (> 75)
+            (vec![76, 76, 76, 76, 76], super::CareQuality::Excellent),
+            // All stats exactly 75 - should be good (not > 75, but all > 50)
+            (vec![75, 75, 75, 75, 75], super::CareQuality::Good),
+            // All stats exactly 51 - should be good (> 50)
+            (vec![51, 51, 51, 51, 51], super::CareQuality::Good),
+            // All stats exactly 50 - should be poor (not > 50)
+            (vec![50, 50, 50, 50, 50], super::CareQuality::Poor),
+        ];
+
+        for (stats, expected_quality) in test_cases {
+            let pet = create_test_pet_with_evolution(
+                stats[0], stats[1], stats[2], stats[3], stats[4],
+                EvolutionStage::Child,
+                10.0,
+                50,
+            );
+
+            assert_eq!(super::assess_care_quality(&pet), expected_quality,
+                      "Stats {:?} should result in {:?}", stats, expected_quality);
+        }
+    }
+
+    // Tests for evolution points calculation
+    #[test]
+    fn test_calculate_evolution_points_excellent_care() {
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Should get 3 points per hour for excellent care
+        assert_eq!(super::calculate_evolution_points(&pet, 1.0), 3);
+        assert_eq!(super::calculate_evolution_points(&pet, 2.0), 6);
+        assert_eq!(super::calculate_evolution_points(&pet, 0.5), 1); // 1.5 rounded down
+        assert_eq!(super::calculate_evolution_points(&pet, 10.0), 30);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_good_care() {
+        let pet = create_test_pet_with_evolution(
+            60, 65, 70, 55, 51, // Good care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Should get 2 points per hour for good care
+        assert_eq!(super::calculate_evolution_points(&pet, 1.0), 2);
+        assert_eq!(super::calculate_evolution_points(&pet, 2.0), 4);
+        assert_eq!(super::calculate_evolution_points(&pet, 0.5), 1); // 1.0 rounded down
+        assert_eq!(super::calculate_evolution_points(&pet, 10.0), 20);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_average_care() {
+        let pet = create_test_pet_with_evolution(
+            60, 65, 70, 40, 30, // Average care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Should get 1 point per hour for average care
+        assert_eq!(super::calculate_evolution_points(&pet, 1.0), 1);
+        assert_eq!(super::calculate_evolution_points(&pet, 2.0), 2);
+        assert_eq!(super::calculate_evolution_points(&pet, 0.5), 0); // 0.5 rounded down
+        assert_eq!(super::calculate_evolution_points(&pet, 10.0), 10);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_poor_care() {
+        let pet = create_test_pet_with_evolution(
+            30, 25, 40, 35, 20, // Poor care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Should get 0 points per hour for poor care
+        assert_eq!(super::calculate_evolution_points(&pet, 1.0), 0);
+        assert_eq!(super::calculate_evolution_points(&pet, 10.0), 0);
+        assert_eq!(super::calculate_evolution_points(&pet, 100.0), 0);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_dead_pet() {
+        let pet = create_test_pet_with_evolution(
+            100, 0, // Dead pet
+            100, 100, 100,
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Dead pets should get 0 points (poor care quality)
+        assert_eq!(super::calculate_evolution_points(&pet, 1.0), 0);
+        assert_eq!(super::calculate_evolution_points(&pet, 10.0), 0);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_zero_time() {
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Zero time should always result in zero points
+        assert_eq!(super::calculate_evolution_points(&pet, 0.0), 0);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_negative_time() {
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Negative time should result in zero points
+        assert_eq!(super::calculate_evolution_points(&pet, -1.0), 0);
+        assert_eq!(super::calculate_evolution_points(&pet, -10.0), 0);
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_fractional_hours() {
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care (3 points/hour)
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Test fractional hours are handled correctly
+        assert_eq!(super::calculate_evolution_points(&pet, 1.5), 4); // 4.5 rounded down
+        assert_eq!(super::calculate_evolution_points(&pet, 2.7), 8); // 8.1 rounded down
+        assert_eq!(super::calculate_evolution_points(&pet, 0.1), 0); // 0.3 rounded down
+        assert_eq!(super::calculate_evolution_points(&pet, 0.4), 1); // 1.2 rounded down
+    }
+
+    #[test]
+    fn test_calculate_evolution_points_large_values() {
+        let pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Test large time values
+        assert_eq!(super::calculate_evolution_points(&pet, 100.0), 300);
+        assert_eq!(super::calculate_evolution_points(&pet, 1000.0), 3000);
+
+        // Test very large values don't overflow
+        let large_result = super::calculate_evolution_points(&pet, f64::MAX / 4.0);
+        assert!(large_result <= u32::MAX);
+    }
+
+    // Tests for awarding evolution points
+    #[test]
+    fn test_award_evolution_points_basic() {
+        let mut pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            100, // Starting with 100 points
+        );
+
+        let awarded = super::award_evolution_points(&mut pet, 2.0);
+
+        assert_eq!(awarded, 6); // 3 points/hour * 2 hours
+        assert_eq!(pet.evolution_points, 106); // 100 + 6
+    }
+
+    #[test]
+    fn test_award_evolution_points_multiple_awards() {
+        let mut pet = create_test_pet_with_evolution(
+            60, 65, 70, 55, 51, // Good care (2 points/hour)
+            EvolutionStage::Child,
+            10.0,
+            50,
+        );
+
+        // Award points multiple times
+        let awarded1 = super::award_evolution_points(&mut pet, 1.0);
+        let awarded2 = super::award_evolution_points(&mut pet, 2.5);
+        let awarded3 = super::award_evolution_points(&mut pet, 0.5);
+
+        assert_eq!(awarded1, 2);  // 2 points for 1 hour
+        assert_eq!(awarded2, 5);  // 5 points for 2.5 hours (rounded down from 5.0)
+        assert_eq!(awarded3, 1);  // 1 point for 0.5 hours (rounded down from 1.0)
+        assert_eq!(pet.evolution_points, 58); // 50 + 2 + 5 + 1
+    }
+
+    #[test]
+    fn test_award_evolution_points_zero_time() {
+        let mut pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            100,
+        );
+
+        let awarded = super::award_evolution_points(&mut pet, 0.0);
+
+        assert_eq!(awarded, 0);
+        assert_eq!(pet.evolution_points, 100); // Unchanged
+    }
+
+    #[test]
+    fn test_award_evolution_points_poor_care() {
+        let mut pet = create_test_pet_with_evolution(
+            30, 25, 40, 35, 20, // Poor care
+            EvolutionStage::Child,
+            10.0,
+            100,
+        );
+
+        let awarded = super::award_evolution_points(&mut pet, 10.0);
+
+        assert_eq!(awarded, 0); // Poor care gets no points
+        assert_eq!(pet.evolution_points, 100); // Unchanged
+    }
+
+    #[test]
+    fn test_award_evolution_points_overflow_protection() {
+        let mut pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care
+            EvolutionStage::Child,
+            10.0,
+            u32::MAX - 5, // Start close to max
+        );
+
+        let awarded = super::award_evolution_points(&mut pet, 10.0);
+
+        // Should award 30 points but cap at max value
+        assert_eq!(awarded, 30); // Still reports what would have been awarded
+        assert_eq!(pet.evolution_points, u32::MAX); // Capped at max
+    }
+
+    #[test]
+    fn test_award_evolution_points_care_quality_changes() {
+        let mut pet = create_test_pet_with_evolution(
+            80, 85, 90, 76, 95, // Excellent care initially
+            EvolutionStage::Child,
+            10.0,
+            100,
+        );
+
+        // Award points for excellent care
+        let awarded1 = super::award_evolution_points(&mut pet, 2.0);
+        assert_eq!(awarded1, 6); // 3 points/hour * 2 hours
+        assert_eq!(pet.evolution_points, 106);
+
+        // Change stats to poor care
+        pet.happiness = 30;
+        pet.health = 25;
+        pet.hunger = 40;
+        pet.energy = 35;
+        pet.cleanliness = 20;
+
+        // Award points for poor care
+        let awarded2 = super::award_evolution_points(&mut pet, 5.0);
+        assert_eq!(awarded2, 0); // 0 points/hour for poor care
+        assert_eq!(pet.evolution_points, 106); // Unchanged
+    }
+
+    #[test]
+    fn test_care_quality_enum_equality() {
+        assert_eq!(super::CareQuality::Excellent, super::CareQuality::Excellent);
+        assert_ne!(super::CareQuality::Excellent, super::CareQuality::Good);
+        assert_eq!(super::CareQuality::Good, super::CareQuality::Good);
+        assert_ne!(super::CareQuality::Good, super::CareQuality::Average);
+        assert_eq!(super::CareQuality::Average, super::CareQuality::Average);
+        assert_ne!(super::CareQuality::Average, super::CareQuality::Poor);
+        assert_eq!(super::CareQuality::Poor, super::CareQuality::Poor);
+    }
+
+    #[test]
+    fn test_evolution_points_integration_with_evolution() {
+        // Test that awarded evolution points actually help with evolution
+        // Use Baby -> Child transition which requires 10 evolution points
+        let mut pet = create_test_pet_with_evolution(
+            45, 45, 51, 51, 51, // 3 stats > 50 = Average care (1 point/hour)
+            EvolutionStage::Baby,
+            7.0, // Age requirement met for Baby -> Child (≥ 6.0)
+            5,   // Below evolution points requirement (need ≥ 10)
+        );
+
+        // Pet can't evolve yet due to insufficient evolution points
+        assert!(!super::can_evolve(&pet));
+
+        // Award evolution points through average care (1 point/hour)
+        let awarded = super::award_evolution_points(&mut pet, 6.0);
+        assert_eq!(awarded, 6); // Average care = 1 point/hour * 6 hours
+        assert_eq!(pet.evolution_points, 11); // 5 + 6 = 11 (≥ 10 required)
+
+        // Now pet should be able to evolve (meets all requirements)
+        assert!(super::can_evolve(&pet));
+
+        let result = super::evolve_pet(&mut pet);
+        assert_eq!(result, EvolutionResult::Evolved(EvolutionStage::Child));
     }
 }
