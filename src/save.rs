@@ -573,6 +573,35 @@ impl SaveData {
         // Deserialize and validate the data
         Self::from_json(&json_data)
     }
+
+    /// Creates a new game by generating a fresh pet and removing any existing save file
+    ///
+    /// This function initializes a new SaveData with a default Pet and removes
+    /// the existing save file if it exists to ensure a clean start.
+    ///
+    /// # Arguments
+    /// * `file_path` - The save file path to clear (if it exists)
+    ///
+    /// # Returns
+    /// * `Ok(SaveData)` containing a fresh pet with default stats
+    /// * `Err(SaveError)` if there was an error removing the existing save file
+    #[allow(dead_code)]
+    pub fn new_game<P: AsRef<Path>>(file_path: P) -> Result<SaveData, SaveError> {
+        let file_path = file_path.as_ref();
+
+        // Remove existing save file if present
+        if file_path.exists() {
+            fs::remove_file(file_path)
+                .map_err(SaveError::from)?;
+        }
+
+        // Create a fresh pet with default stats
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+
+        // Return new SaveData with the fresh pet
+        Ok(SaveData::new(pet, pet_state))
+    }
 }
 
 #[cfg(test)]
@@ -2962,5 +2991,86 @@ mod tests {
         // Test full round-trip with validation
         let loaded = SaveData::from_json(&json).unwrap();
         assert!(loaded.validate().is_ok());
+    }
+
+    #[test]
+    fn test_new_game_creates_fresh_pet() {
+        // Test creating a new game creates a fresh pet with default stats
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_new_game.json");
+
+        // Create new game (file doesn't exist yet)
+        let save_data = SaveData::new_game(&test_file).unwrap();
+
+        // Verify fresh pet has default stats (50 for all stats)
+        assert_eq!(save_data.pet.happiness, 50);
+        assert_eq!(save_data.pet.health, 50);
+        assert_eq!(save_data.pet.hunger, 50);
+        assert_eq!(save_data.pet.energy, 50);
+        assert_eq!(save_data.pet.cleanliness, 50);
+
+        // Verify pet state is calculated correctly
+        assert_eq!(save_data.pet_state, PetState::Happy);
+
+        // Verify version and timestamps are set properly
+        assert_eq!(save_data.version, "1.0.0");
+        assert!(save_data.created_at <= Utc::now());
+        assert!(save_data.last_updated <= Utc::now());
+        assert_eq!(save_data.total_lifetime_hours, 0.0);
+
+        // Clean up
+        let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_new_game_removes_existing_save() {
+        // Test that new_game removes existing save file
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_new_game_remove.json");
+
+        // Create an existing save file first
+        let existing_pet = {
+            let mut pet = Pet::new();
+            pet.set_happiness(80);
+            pet.set_health(60);
+            pet
+        };
+        let existing_save = SaveData::new(existing_pet, PetState::Happy);
+        existing_save.save_pet(&test_file).unwrap();
+
+        // Verify the file exists
+        assert!(test_file.exists());
+
+        // Create new game - this should remove the existing file
+        let new_save = SaveData::new_game(&test_file).unwrap();
+
+        // Verify file was removed and new pet has default stats
+        assert_eq!(new_save.pet.happiness, 50);
+        assert_eq!(new_save.pet.health, 50);
+
+        // The file should not exist anymore (it was removed by new_game)
+        assert!(!test_file.exists());
+    }
+
+    #[test]
+    fn test_new_game_handles_nonexistent_file() {
+        // Test that new_game works correctly when save file doesn't exist
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join("digipet_test_new_game_nonexistent.json");
+
+        // Make sure file doesn't exist
+        let _ = fs::remove_file(&test_file);
+        assert!(!test_file.exists());
+
+        // Create new game should work fine
+        let save_data = SaveData::new_game(&test_file).unwrap();
+
+        // Verify fresh pet creation
+        assert_eq!(save_data.pet.happiness, 50);
+        assert_eq!(save_data.pet.health, 50);
+        assert_eq!(save_data.pet.hunger, 50);
+        assert_eq!(save_data.pet.energy, 50);
+        assert_eq!(save_data.pet.cleanliness, 50);
+        assert_eq!(save_data.pet_state, PetState::Happy);
     }
 }
