@@ -517,7 +517,12 @@ impl SaveData {
         }
 
         // Test write permissions by attempting to create a temporary file
-        let test_file = path.join(".digipet_write_test");
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let test_file = path.join(format!(".digipet_write_test_{}", timestamp));
         match fs::write(&test_file, b"test") {
             Ok(()) => {
                 // Clean up test file
