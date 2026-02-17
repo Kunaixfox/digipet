@@ -3,6 +3,7 @@
 /// This module contains all user interface components and layout management
 /// for the terminal-based user interface.
 pub mod action_menu;
+pub mod death_screen;
 pub mod display_manager;
 pub mod feedback;
 pub mod layout;
@@ -14,6 +15,7 @@ pub mod stats_panel;
 pub mod status_area;
 
 pub use action_menu::ActionMenu;
+pub use death_screen::{DeathScreen, RestartOption, PetStats};
 pub use display_manager::{DisplayManager, DisplayStats};
 pub use feedback::{FeedbackManager, FeedbackType, FeedbackStats};
 pub use layout::{UiLayout, LayoutConfig};
