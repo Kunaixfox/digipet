@@ -11,12 +11,11 @@ use std::io::{self, Write};
 
 use crossterm::event::KeyCode;
 use ratatui::{
-    backend::CrosstermBackend,
     layout::{Constraint, Direction, Layout},
     style::{Color, Style},
     text::{Line, Span, Text},
     widgets::{Block, Borders, Paragraph},
-    Frame, Terminal,
+    Frame,
 };
 
 mod evolution;

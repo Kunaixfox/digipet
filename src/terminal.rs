@@ -37,6 +37,7 @@ pub fn cleanup_terminal() -> Result<(), io::Error> {
 ///
 /// Raw mode allows the application to receive keyboard input directly
 /// without waiting for Enter key and without echoing to the terminal.
+#[allow(dead_code)]
 pub fn enable_terminal_raw_mode() -> Result<(), io::Error> {
     enable_raw_mode()
 }
@@ -45,6 +46,7 @@ pub fn enable_terminal_raw_mode() -> Result<(), io::Error> {
 ///
 /// Disables raw mode and returns the terminal to normal input processing
 /// where input is line-buffered and echoed.
+#[allow(dead_code)]
 pub fn disable_terminal_raw_mode() -> Result<(), io::Error> {
     disable_raw_mode()
 }
@@ -53,6 +55,7 @@ pub fn disable_terminal_raw_mode() -> Result<(), io::Error> {
 ///
 /// Switches to an alternate screen buffer, preserving the current
 /// terminal content which will be restored when leaving.
+#[allow(dead_code)]
 pub fn enter_alternate_screen() -> Result<(), io::Error> {
     execute!(io::stderr(), EnterAlternateScreen)
 }
@@ -61,6 +64,7 @@ pub fn enter_alternate_screen() -> Result<(), io::Error> {
 ///
 /// Returns to the main screen buffer, restoring the terminal
 /// content that was visible before entering alternate screen.
+#[allow(dead_code)]
 pub fn leave_alternate_screen() -> Result<(), io::Error> {
     execute!(io::stderr(), LeaveAlternateScreen)
 }
