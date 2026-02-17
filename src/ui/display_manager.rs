@@ -3,6 +3,11 @@
 /// This module provides automatic display updates that react to pet stat changes
 /// in real-time, without requiring user input. It manages when and how the UI
 /// should be refreshed based on pet state transitions, stat changes, and evolution.
+///
+/// The display manager supports two types of refresh mechanisms:
+/// 1. Change-based refresh: Updates when pet state changes significantly
+/// 2. Timed refresh: Regular updates at fixed intervals (e.g., every second)
+///    to ensure the display shows current pet state even without changes
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -29,6 +34,10 @@ pub struct DisplayManager {
     current_message: Option<StatusMessage>,
     /// When the current message should expire
     message_expires_at: Option<Instant>,
+    /// Timed refresh interval for periodic updates (e.g., every second)
+    timed_refresh_interval: Duration,
+    /// When the last timed refresh occurred
+    last_timed_refresh: Instant,
 }
 
 /// Snapshot of pet state for change detection
@@ -67,13 +76,16 @@ impl DisplayManager {
     /// The display manager starts with no previous state and will refresh
     /// on the first update call.
     pub fn new() -> Self {
+        let now = Instant::now();
         Self {
             last_pet_snapshot: None,
-            last_refresh: Instant::now(),
+            last_refresh: now,
             refresh_interval: Duration::from_millis(100), // 10 FPS max
             needs_refresh: true, // Force initial refresh
             current_message: None,
             message_expires_at: None,
+            timed_refresh_interval: Duration::from_secs(1), // Refresh every second
+            last_timed_refresh: now,
         }
     }
 
@@ -83,13 +95,35 @@ impl DisplayManager {
     /// * `refresh_interval` - Minimum time between display refreshes
     #[allow(dead_code)]
     pub fn with_refresh_interval(refresh_interval: Duration) -> Self {
+        let now = Instant::now();
         Self {
             last_pet_snapshot: None,
-            last_refresh: Instant::now(),
+            last_refresh: now,
             refresh_interval,
             needs_refresh: true,
             current_message: None,
             message_expires_at: None,
+            timed_refresh_interval: Duration::from_secs(1), // Default 1 second timed refresh
+            last_timed_refresh: now,
+        }
+    }
+
+    /// Create a new display manager with custom timed refresh interval
+    ///
+    /// # Arguments
+    /// * `timed_refresh_interval` - Time interval for periodic UI refresh (e.g., every second)
+    #[allow(dead_code)]
+    pub fn with_timed_refresh_interval(timed_refresh_interval: Duration) -> Self {
+        let now = Instant::now();
+        Self {
+            last_pet_snapshot: None,
+            last_refresh: now,
+            refresh_interval: Duration::from_millis(100), // Default fast refresh interval
+            needs_refresh: true,
+            current_message: None,
+            message_expires_at: None,
+            timed_refresh_interval,
+            last_timed_refresh: now,
         }
     }
 
@@ -119,6 +153,9 @@ impl DisplayManager {
         // Check if minimum refresh interval has passed
         let time_based_refresh = now.duration_since(self.last_refresh) >= self.refresh_interval;
 
+        // Check if timed refresh interval has passed (for regular updates every second)
+        let timed_refresh_needed = now.duration_since(self.last_timed_refresh) >= self.timed_refresh_interval;
+
         // Check if pet state has changed significantly
         let current_snapshot = PetSnapshot::from(pet);
         let state_changed = match &self.last_pet_snapshot {
@@ -129,14 +166,21 @@ impl DisplayManager {
         // Check if we have a forced refresh request
         let forced_refresh = self.needs_refresh;
 
-        // Update should occur if we have significant changes and enough time has passed,
-        // OR if this is a forced refresh (which ignores time intervals)
-        let should_update = forced_refresh || (time_based_refresh && state_changed);
+        // Update should occur if:
+        // - We have a forced refresh request (ignores time intervals), OR
+        // - We have significant changes and enough time has passed, OR
+        // - The timed refresh interval has passed (ensures regular updates every second)
+        let should_update = forced_refresh || (time_based_refresh && state_changed) || timed_refresh_needed;
 
         if should_update {
             self.last_pet_snapshot = Some(current_snapshot);
             self.last_refresh = now;
             self.needs_refresh = false;
+
+            // Update timed refresh timestamp when we do a timed refresh
+            if timed_refresh_needed {
+                self.last_timed_refresh = now;
+            }
         }
 
         should_update
@@ -172,6 +216,17 @@ impl DisplayManager {
         self.current_message = None;
         self.message_expires_at = None;
         self.needs_refresh = true;
+    }
+
+    /// Check if a timed refresh is needed
+    ///
+    /// This method can be used to determine if the display should be refreshed
+    /// based on the timed refresh interval, useful for ensuring regular UI updates
+    /// even when there are no pet state changes.
+    #[allow(dead_code)]
+    pub fn needs_timed_refresh(&self) -> bool {
+        let now = Instant::now();
+        now.duration_since(self.last_timed_refresh) >= self.timed_refresh_interval
     }
 
     /// Update and render the display if needed
@@ -373,6 +428,8 @@ impl DisplayManager {
             refresh_interval: self.refresh_interval,
             needs_refresh: self.needs_refresh,
             has_message: self.current_message.is_some(),
+            timed_refresh_interval: self.timed_refresh_interval,
+            last_timed_refresh: self.last_timed_refresh,
         }
     }
 }
@@ -391,6 +448,8 @@ pub struct DisplayStats {
     pub refresh_interval: Duration,
     pub needs_refresh: bool,
     pub has_message: bool,
+    pub timed_refresh_interval: Duration,
+    pub last_timed_refresh: Instant,
 }
 
 #[cfg(test)]
@@ -691,5 +750,233 @@ mod tests {
         save_data.pet.evolution_points += 10;
 
         assert!(manager.needs_update(&save_data.pet), "Real-time updates should work without user input");
+    }
+
+    // Task 67: Timed UI refresh system tests
+
+    #[test]
+    fn test_timed_refresh_interval_creation() {
+        let interval = Duration::from_millis(500);
+        let manager = DisplayManager::with_timed_refresh_interval(interval);
+        let stats = manager.get_stats();
+
+        assert_eq!(stats.timed_refresh_interval, interval, "Should use custom timed refresh interval");
+        assert_eq!(stats.refresh_interval, Duration::from_millis(100), "Should use default fast refresh interval");
+    }
+
+    #[test]
+    fn test_default_timed_refresh_interval() {
+        let manager = DisplayManager::new();
+        let stats = manager.get_stats();
+
+        assert_eq!(stats.timed_refresh_interval, Duration::from_secs(1), "Default timed refresh should be 1 second");
+    }
+
+    #[test]
+    fn test_needs_timed_refresh() {
+        let manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(10));
+
+        // Initially should not need timed refresh (just created)
+        assert!(!manager.needs_timed_refresh(), "Should not need timed refresh immediately after creation");
+
+        // Wait for the interval to pass
+        thread::sleep(Duration::from_millis(15));
+
+        // Now should need timed refresh
+        assert!(manager.needs_timed_refresh(), "Should need timed refresh after interval passes");
+    }
+
+    #[test]
+    fn test_timed_refresh_triggers_update() {
+        let mut manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(10));
+        let pet = create_test_pet();
+
+        // Initial update
+        assert!(manager.needs_update(&pet), "Should need initial update");
+
+        // Wait for timed refresh interval
+        thread::sleep(Duration::from_millis(15));
+
+        // Should need update due to timed refresh, even without pet changes
+        assert!(manager.needs_update(&pet), "Should need update due to timed refresh");
+    }
+
+    #[test]
+    fn test_timed_refresh_updates_timestamp() {
+        let mut manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(10));
+        let pet = create_test_pet();
+
+        // Initial update
+        manager.needs_update(&pet);
+        let initial_timed_refresh = manager.get_stats().last_timed_refresh;
+
+        // Wait and trigger timed refresh
+        thread::sleep(Duration::from_millis(15));
+        manager.needs_update(&pet);
+        let updated_timed_refresh = manager.get_stats().last_timed_refresh;
+
+        assert!(updated_timed_refresh > initial_timed_refresh, "Timed refresh timestamp should be updated");
+    }
+
+    #[test]
+    fn test_timed_refresh_with_no_pet_changes() {
+        let mut manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(10));
+        let pet = create_test_pet();
+
+        // Initial update
+        assert!(manager.needs_update(&pet), "Should need initial update");
+
+        // Immediate second call should not need update
+        assert!(!manager.needs_update(&pet), "Immediate second call should not need update");
+
+        // Wait for timed refresh interval
+        thread::sleep(Duration::from_millis(15));
+
+        // Should need update due to timed refresh, even though pet hasn't changed
+        assert!(manager.needs_update(&pet), "Timed refresh should trigger update even without pet changes");
+    }
+
+    #[test]
+    fn test_one_second_timed_refresh_default() {
+        let manager = DisplayManager::new();
+        let stats = manager.get_stats();
+
+        // Verify default is 1 second as required by Task 67
+        assert_eq!(stats.timed_refresh_interval, Duration::from_secs(1),
+                   "Default timed refresh interval should be 1 second for Task 67");
+    }
+
+    #[test]
+    fn test_timed_refresh_system_integration() {
+        // Test the complete timed refresh system working together
+        let mut manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(20));
+        let pet = create_test_pet();
+
+        // Initial state
+        assert!(manager.needs_update(&pet), "Should need initial update");
+        assert!(!manager.needs_timed_refresh(), "Should not need timed refresh immediately");
+
+        // No immediate update needed
+        assert!(!manager.needs_update(&pet), "Should not need immediate second update");
+
+        // Wait for timed refresh
+        thread::sleep(Duration::from_millis(25));
+
+        // Both methods should indicate refresh is needed
+        assert!(manager.needs_timed_refresh(), "needs_timed_refresh should return true");
+        assert!(manager.needs_update(&pet), "needs_update should return true due to timed refresh");
+
+        // After update, timed refresh should be reset
+        assert!(!manager.needs_timed_refresh(), "Timed refresh should be reset after update");
+    }
+
+    // QA validation tests for Task 67: Implement timed UI refresh system
+
+    #[test]
+    fn test_task67_display_refreshes_every_second() {
+        // Test: "Display refreshes every second to show current pet state and stats"
+        let mut manager = DisplayManager::new(); // Should have 1-second timed refresh by default
+        let pet = create_test_pet();
+
+        // Verify the default timed refresh interval is 1 second
+        let stats = manager.get_stats();
+        assert_eq!(stats.timed_refresh_interval, Duration::from_secs(1),
+                   "Default manager should have 1-second timed refresh interval");
+
+        // Initial update
+        assert!(manager.needs_update(&pet), "Should need initial update");
+        assert!(!manager.needs_update(&pet), "Should not need immediate second update");
+
+        // For testing, use a shorter interval to avoid long test times
+        let mut fast_manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(100));
+
+        // Test the refresh mechanism
+        assert!(fast_manager.needs_update(&pet), "Should need initial update");
+        assert!(!fast_manager.needs_update(&pet), "Should not need immediate update");
+
+        // Wait for timed refresh interval (100ms for testing)
+        thread::sleep(Duration::from_millis(110));
+
+        // Should need update due to timed refresh every 100ms (simulating 1 second behavior)
+        assert!(fast_manager.needs_update(&pet),
+                "Display should refresh after timed interval passes (simulating every second refresh)");
+
+        // Verify this works multiple times
+        thread::sleep(Duration::from_millis(110));
+        assert!(fast_manager.needs_update(&pet),
+                "Display should continue refreshing at timed intervals");
+    }
+
+    #[test]
+    fn test_task67_timed_refresh_shows_current_pet_state() {
+        // Test: "Display refreshes every second to show current pet state and stats"
+        let mut manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(10));
+        let mut pet = create_test_pet();
+
+        // Initial update
+        manager.needs_update(&pet);
+
+        // Change pet state slightly
+        pet.set_health(pet.health as i16 - 1);
+
+        // Wait for timed refresh
+        thread::sleep(Duration::from_millis(15));
+
+        // Should detect the change through timed refresh
+        assert!(manager.needs_update(&pet),
+                "Timed refresh should capture current pet state changes");
+
+        // Verify the snapshot is updated with current state
+        let stats = manager.get_stats();
+        assert!(stats.has_previous_snapshot, "Should maintain pet state snapshot for comparison");
+    }
+
+    #[test]
+    fn test_task67_acceptance_criteria_comprehensive() {
+        // Comprehensive test for Task 67: "Display refreshes every second to show current pet state and stats"
+
+        // Test with actual 1-second interval (as specified in acceptance criteria)
+        let manager = DisplayManager::new();
+        let stats = manager.get_stats();
+
+        // Verify acceptance criteria: "Display refreshes every second"
+        assert_eq!(stats.timed_refresh_interval, Duration::from_secs(1),
+                   "Display manager should refresh every second as per acceptance criteria");
+
+        // Test functionality with faster interval for test efficiency
+        let mut fast_manager = DisplayManager::with_timed_refresh_interval(Duration::from_millis(20));
+        let mut pet = create_test_pet();
+
+        // Initial state - should show current pet state and stats
+        assert!(fast_manager.needs_update(&pet), "Should initially display current pet state and stats");
+
+        // Verify no immediate updates needed
+        assert!(!fast_manager.needs_update(&pet), "Should not need immediate repeated updates");
+
+        // Test that timed refresh captures current pet state changes
+        thread::sleep(Duration::from_millis(25));
+        pet.update(0.01); // Small update to change stats slightly
+
+        assert!(fast_manager.needs_update(&pet),
+                "Timed refresh should capture and display current pet state changes");
+
+        // Test that timed refresh works even without changes (showing current state)
+        thread::sleep(Duration::from_millis(25));
+        assert!(fast_manager.needs_update(&pet),
+                "Timed refresh should occur every interval to show current state, even without changes");
+
+        // Test integration with existing change-based refresh system
+        pet.set_happiness(25); // Significant change
+        thread::sleep(Duration::from_millis(25));
+        assert!(fast_manager.needs_update(&pet),
+                "Should handle both timed refresh and change-based refresh to show current state");
+
+        // Verify the system continues to work over multiple cycles
+        for i in 0..3 {
+            thread::sleep(Duration::from_millis(25));
+            pet.evolution_points += 1; // Small changes each cycle
+            assert!(fast_manager.needs_update(&pet),
+                    "Cycle {}: Timed refresh should consistently show current pet state", i);
+        }
     }
 }
