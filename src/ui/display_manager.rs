@@ -258,7 +258,7 @@ impl DisplayManager {
         let state = save_data.pet_state;
 
         // Get pet sprite content
-        let sprite_content = get_sprite_content(&pet);
+        let sprite_content = get_sprite_content(pet);
         let sprite_lines: Vec<String> = sprite_content
             .lines()
             .map(|line| line.to_string())
