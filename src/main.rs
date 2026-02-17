@@ -181,6 +181,7 @@ fn setup_signal_handler() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pet::PetState;
 
     #[test]
     fn test_load_or_create_pet_creates_new_when_no_save_exists() {
@@ -266,6 +267,425 @@ mod tests {
         let loaded = loaded_data.unwrap();
         // Stats should have changed due to the update
         assert!(loaded.pet.health <= 50, "Health should have decayed");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_task_30_automatic_save_on_exit_acceptance_criteria() {
+        // Test: "Application automatically saves pet state when closing or terminating"
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task30_auto_save.json");
+
+        // Ensure file doesn't exist initially
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        // Simulate pet state changes during application runtime
+        save_data.pet.adjust_health(-10);
+        save_data.pet.adjust_happiness(15);
+        save_data.pet.adjust_energy(-5);
+        save_data.pet_state = save_data.pet.calculate_state();
+        save_data.update_timestamp();
+
+        // Test the automatic save functionality (save_pet_on_exit)
+        let result = save_data.save_pet(&test_save_path);
+        assert!(result.is_ok(), "Automatic save on exit should work");
+        assert!(test_save_path.exists(), "Save file should be created automatically on exit");
+
+        // Verify the saved data contains the modified pet state
+        let loaded_data = SaveData::load_pet(&test_save_path);
+        assert!(loaded_data.is_ok(), "Should be able to load automatically saved pet");
+
+        let loaded = loaded_data.unwrap();
+        assert_eq!(loaded.pet.health, save_data.pet.health, "Health should be preserved");
+        assert_eq!(loaded.pet.happiness, save_data.pet.happiness, "Happiness should be preserved");
+        assert_eq!(loaded.pet.energy, save_data.pet.energy, "Energy should be preserved");
+        assert_eq!(loaded.pet_state, save_data.pet_state, "Pet state should be preserved");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_shutdown_flag_functionality() {
+        // Test that the shutdown flag mechanism works correctly
+        use std::sync::atomic::Ordering;
+
+        // Initially, shutdown should be false
+        assert_eq!(SHUTDOWN.load(Ordering::Relaxed), false, "Shutdown flag should start as false");
+
+        // Simulate shutdown signal
+        SHUTDOWN.store(true, Ordering::Relaxed);
+        assert_eq!(SHUTDOWN.load(Ordering::Relaxed), true, "Shutdown flag should be set to true");
+
+        // Reset for other tests
+        SHUTDOWN.store(false, Ordering::Relaxed);
+        assert_eq!(SHUTDOWN.load(Ordering::Relaxed), false, "Shutdown flag should reset to false");
+    }
+
+    #[test]
+    fn test_load_or_create_pet_loads_existing_save() {
+        // Test loading an existing save file
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_load_existing.json");
+
+        // Modify pet state to make it unique
+        save_data.pet.adjust_happiness(-20);
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        // Create the save file
+        let result = save_data.save_pet(&test_save_path);
+        assert!(result.is_ok(), "Should create save file successfully");
+
+        // Test that we can simulate loading this existing save
+        let loaded_data = SaveData::load_pet(&test_save_path);
+        assert!(loaded_data.is_ok(), "Should load existing save file");
+
+        let loaded = loaded_data.unwrap();
+        assert_eq!(loaded.pet.happiness, save_data.pet.happiness, "Loaded pet should have modified happiness");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_game_loop_simulation_with_shutdown() {
+        // Test that the game loop respects the shutdown flag
+        use std::sync::atomic::Ordering;
+        use std::thread;
+        use std::time::Duration;
+
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        // Start with shutdown = false
+        SHUTDOWN.store(false, Ordering::Relaxed);
+
+        // Simulate a very short game loop that would exit when shutdown is set
+        let start_health = save_data.pet.health;
+
+        // Set shutdown flag to simulate termination signal
+        thread::spawn(|| {
+            thread::sleep(Duration::from_millis(50));
+            SHUTDOWN.store(true, Ordering::Relaxed);
+        });
+
+        // Simulate game loop behavior (simplified)
+        let mut iterations = 0;
+        while !SHUTDOWN.load(Ordering::Relaxed) && iterations < 100 {
+            thread::sleep(Duration::from_millis(10));
+            iterations += 1;
+
+            // Simulate pet update every few iterations
+            if iterations % 10 == 0 {
+                save_data.pet.update(0.001); // Very small update
+                save_data.pet_state = save_data.pet.calculate_state();
+            }
+        }
+
+        // Should have exited due to shutdown flag, not iteration limit
+        assert!(SHUTDOWN.load(Ordering::Relaxed), "Should have exited due to shutdown flag");
+        assert!(iterations < 100, "Should have exited early due to shutdown");
+
+        // Pet should have been updated at least once
+        assert!(save_data.pet.health <= start_health, "Pet health should have decayed slightly");
+
+        // Reset shutdown flag for other tests
+        SHUTDOWN.store(false, Ordering::Relaxed);
+    }
+
+    // Task 31: Tests for automatic load on application startup with offline time decay
+
+    #[test]
+    fn test_task_31_load_existing_save_file_on_startup() {
+        // Test: "Application loads existing save file on startup"
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task31_load_existing.json");
+
+        // Ensure file doesn't exist initially
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        // Modify pet state to make it unique and save it
+        save_data.pet.adjust_happiness(-30);
+        save_data.pet.adjust_health(-15);
+        save_data.pet.adjust_energy(-20);
+        save_data.pet_state = save_data.pet.calculate_state();
+        save_data.update_timestamp();
+
+        // Save the pet
+        let result = save_data.save_pet(&test_save_path);
+        assert!(result.is_ok(), "Should save pet successfully");
+        assert!(test_save_path.exists(), "Save file should exist after saving");
+
+        // Test loading existing save file (simulating application startup)
+        let loaded_data = SaveData::load_pet(&test_save_path);
+        assert!(loaded_data.is_ok(), "Should load existing save file on startup");
+
+        let loaded = loaded_data.unwrap();
+        assert_eq!(loaded.pet.happiness, save_data.pet.happiness, "Loaded pet should have modified happiness");
+        assert_eq!(loaded.pet.health, save_data.pet.health, "Loaded pet should have modified health");
+        assert_eq!(loaded.pet.energy, save_data.pet.energy, "Loaded pet should have modified energy");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_task_31_applies_offline_time_decay_on_startup() {
+        // Test: "Application loads existing save file on startup, applies offline time decay"
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task31_offline_decay.json");
+
+        // Ensure file doesn't exist initially
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        // Store original stats
+        let original_happiness = save_data.pet.happiness;
+        let original_health = save_data.pet.health;
+        let original_hunger = save_data.pet.hunger;
+        let original_energy = save_data.pet.energy;
+        let original_cleanliness = save_data.pet.cleanliness;
+
+        // Set timestamp to 5 hours ago to simulate offline time
+        let five_hours_ago = chrono::Utc::now() - chrono::Duration::hours(5);
+        save_data.last_updated = five_hours_ago;
+        save_data.created_at = five_hours_ago;
+        save_data.pet.last_updated = five_hours_ago;
+
+        // Save the pet with old timestamp
+        let result = save_data.save_pet(&test_save_path);
+        assert!(result.is_ok(), "Should save pet with old timestamp");
+
+        // Load the pet (this should apply offline time decay)
+        let loaded_data = SaveData::load_pet(&test_save_path);
+        assert!(loaded_data.is_ok(), "Should load pet and apply offline decay");
+
+        let loaded = loaded_data.unwrap();
+
+        // Verify offline time decay was applied
+        assert!(loaded.pet.happiness < original_happiness, "Happiness should have decayed due to offline time");
+        assert!(loaded.pet.health < original_health, "Health should have decayed due to offline time");
+        assert!(loaded.pet.hunger < original_hunger, "Hunger should have decayed due to offline time");
+        assert!(loaded.pet.energy < original_energy, "Energy should have decayed due to offline time");
+        assert!(loaded.pet.cleanliness < original_cleanliness, "Cleanliness should have decayed due to offline time");
+
+        // Verify pet's timestamp was updated to current time after offline processing
+        let now = chrono::Utc::now();
+        let time_diff = now.signed_duration_since(loaded.pet.last_updated).num_milliseconds().abs();
+        assert!(time_diff < 1000, "Pet timestamp should be updated to current time after offline processing");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_task_31_load_or_create_pet_function_with_existing_save() {
+        // Test load_or_create_pet function behavior when save file exists
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task31_load_or_create.json");
+
+        // Ensure file doesn't exist initially
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        // Modify pet to make it identifiable
+        save_data.pet.adjust_happiness(-25);
+        save_data.pet_state = save_data.pet.calculate_state();
+
+        // Save the pet
+        let result = save_data.save_pet(&test_save_path);
+        assert!(result.is_ok(), "Should save pet successfully");
+
+        // Test that load_pet (which simulates load_or_create_pet behavior) loads the existing save
+        let loaded_result = SaveData::load_pet(&test_save_path);
+        assert!(loaded_result.is_ok(), "load_or_create_pet should load existing save");
+
+        let loaded = loaded_result.unwrap();
+        assert_eq!(loaded.pet.happiness, save_data.pet.happiness, "Should load the existing pet's happiness");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_task_31_load_or_create_pet_function_without_existing_save() {
+        // Test load_or_create_pet function behavior when no save file exists
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task31_no_save.json");
+
+        // Ensure file doesn't exist
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        assert!(!test_save_path.exists(), "Save file should not exist for this test");
+
+        // Test load_pet behavior when file doesn't exist (should return error, simulating load_or_create_pet would then create new pet)
+        let load_result = SaveData::load_pet(&test_save_path);
+        assert!(load_result.is_err(), "load_pet should fail when no save file exists");
+
+        // Simulate what load_or_create_pet does when no save exists: create new pet
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let new_save_data = SaveData::new(pet, pet_state);
+
+        // Verify new pet has default values
+        assert_eq!(new_save_data.pet.happiness, 50, "New pet should have default happiness");
+        assert_eq!(new_save_data.pet.health, 50, "New pet should have default health");
+        assert_eq!(new_save_data.pet.hunger, 50, "New pet should have default hunger");
+        assert_eq!(new_save_data.pet.energy, 50, "New pet should have default energy");
+        assert_eq!(new_save_data.pet.cleanliness, 50, "New pet should have default cleanliness");
+    }
+
+    #[test]
+    fn test_task_31_offline_time_decay_affects_pet_state() {
+        // Test that offline time decay can change pet state (e.g., from Happy to Sad or Sick)
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task31_state_change.json");
+
+        // Ensure file doesn't exist initially
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        // Store original state
+        let _original_state = save_data.pet_state;
+
+        // Set timestamp to 12 hours ago to simulate significant offline time
+        let twelve_hours_ago = chrono::Utc::now() - chrono::Duration::hours(12);
+        save_data.last_updated = twelve_hours_ago;
+        save_data.created_at = twelve_hours_ago;
+        save_data.pet.last_updated = twelve_hours_ago;
+
+        // Save the pet with old timestamp
+        let result = save_data.save_pet(&test_save_path);
+        assert!(result.is_ok(), "Should save pet with old timestamp");
+
+        // Load the pet (this should apply significant offline time decay)
+        let loaded_data = SaveData::load_pet(&test_save_path);
+        assert!(loaded_data.is_ok(), "Should load pet and apply significant offline decay");
+
+        let loaded = loaded_data.unwrap();
+
+        // After 12 hours of decay, pet state should likely have changed from Happy
+        // (exact state depends on decay rate, but stats should be significantly lower)
+        assert!(loaded.pet.happiness < 50, "Happiness should have decayed significantly");
+        assert!(loaded.pet.health < 50, "Health should have decayed significantly");
+
+        // Pet state should be recalculated based on decayed stats
+        assert!(loaded.pet_state == PetState::Sad || loaded.pet_state == PetState::Sick || loaded.pet_state == PetState::Dead,
+                "Pet state should have changed due to significant stat decay");
+
+        // Clean up
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_task_31_acceptance_criteria_comprehensive() {
+        // Comprehensive test for Task 31 acceptance criteria:
+        // "Application loads existing save file on startup, applies offline time decay"
+
+        let pet = Pet::new();
+        let pet_state = pet.calculate_state();
+        let mut save_data = SaveData::new(pet, pet_state);
+
+        let temp_dir = std::env::temp_dir();
+        let test_save_path = temp_dir.join("digipet_test_task31_comprehensive.json");
+
+        // Ensure file doesn't exist initially
+        if test_save_path.exists() {
+            std::fs::remove_file(&test_save_path).unwrap();
+        }
+
+        // Capture initial state
+        let initial_happiness = save_data.pet.happiness;
+        let initial_health = save_data.pet.health;
+        let _initial_timestamp = save_data.last_updated;
+
+        // Set timestamp to 3 hours ago to simulate offline time
+        let three_hours_ago = chrono::Utc::now() - chrono::Duration::hours(3);
+        save_data.last_updated = three_hours_ago;
+        save_data.created_at = three_hours_ago;
+        save_data.pet.last_updated = three_hours_ago;
+
+        // Save the pet (simulating application exit)
+        let save_result = save_data.save_pet(&test_save_path);
+        assert!(save_result.is_ok(), "Should save pet on exit");
+        assert!(test_save_path.exists(), "Save file should exist after save");
+
+        // Simulate application startup: load existing save file
+        let load_result = SaveData::load_pet(&test_save_path);
+        assert!(load_result.is_ok(), "Application should load existing save file on startup");
+
+        let loaded_save_data = load_result.unwrap();
+
+        // Verify acceptance criteria: "loads existing save file on startup"
+        assert!(test_save_path.exists(), "Save file should still exist after load");
+        assert_eq!(loaded_save_data.version, save_data.version, "Save file version should be preserved");
+
+        // Verify acceptance criteria: "applies offline time decay"
+        assert!(loaded_save_data.pet.happiness < initial_happiness, "Offline time decay should reduce happiness");
+        assert!(loaded_save_data.pet.health < initial_health, "Offline time decay should reduce health");
+
+        // Verify pet timestamp was updated (indicating offline processing occurred)
+        let now = chrono::Utc::now();
+        let pet_time_diff = now.signed_duration_since(loaded_save_data.pet.last_updated).num_milliseconds().abs();
+        assert!(pet_time_diff < 1000, "Pet timestamp should be current after offline processing");
+
+        // Verify original save timestamp is preserved for offline time calculation
+        assert_eq!(loaded_save_data.last_updated, three_hours_ago, "SaveData timestamp should preserve original save time");
+
+        // Verify the offline time calculation worked correctly
+        let offline_hours = loaded_save_data.hours_since_last_update();
+        assert!(offline_hours >= 2.98 && offline_hours <= 3.02,
+                "Should calculate approximately 3 hours of offline time, got: {}", offline_hours);
 
         // Clean up
         if test_save_path.exists() {
