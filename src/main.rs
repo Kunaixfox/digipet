@@ -4,6 +4,7 @@
 /// The pet lives in your terminal, has stats that decay over time,
 /// responds to player actions, and evolves based on care quality.
 mod pet;
+mod save;
 
 fn main() {
     println!("DigiPet - Virtual Pet TUI Application");

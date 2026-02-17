@@ -6,6 +6,7 @@
 /// - hunger: How hungry the pet is (lower values mean hungrier)
 /// - energy: Energy level (affects ability to perform actions)
 /// - cleanliness: How clean the pet is (affects health and happiness)
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(dead_code)]
 pub struct Pet {
     /// Pet's happiness level (0-100)
@@ -224,7 +225,7 @@ impl Pet {
 /// Represents the different emotional and physical states a pet can be in
 /// Based on the pet's current stat values
 #[allow(dead_code)]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PetState {
     /// Pet is content and well-cared for
     Happy,
