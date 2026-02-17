@@ -226,6 +226,20 @@ impl Pet {
         duration.num_milliseconds() as f64 / (1000.0 * 60.0 * 60.0)
     }
 
+    /// Calculates the current age of the pet in hours from birth_time
+    ///
+    /// This method computes how long the pet has been alive by measuring
+    /// the time elapsed since the pet's birth_time was set.
+    ///
+    /// # Returns
+    /// * `f64` - The age of the pet in hours (can be fractional)
+    #[allow(dead_code)]
+    pub fn age_in_hours(&self) -> f64 {
+        let now = Utc::now();
+        let duration = now.signed_duration_since(self.birth_time);
+        duration.num_milliseconds() as f64 / (1000.0 * 60.0 * 60.0)
+    }
+
     /// Updates the pet with time-based stat decay and handles state transitions
     ///
     /// This is the main update method that should be called regularly to:
@@ -2004,5 +2018,210 @@ mod tests {
         // Verify that new pets start at Egg stage (default)
         assert_eq!(pet.evolution_stage, EvolutionStage::default());
         assert_eq!(pet.evolution_stage, EvolutionStage::Egg);
+    }
+
+    // Tests for age calculation system (Task 21)
+
+    #[test]
+    fn test_age_in_hours_for_new_pet() {
+        let pet = Pet::new();
+
+        // A newly created pet should have an age very close to 0
+        let age_hours = pet.age_in_hours();
+
+        // Should be less than 1 second (0.0003 hours) since pet was just created
+        assert!(age_hours >= 0.0, "Age should not be negative");
+        assert!(age_hours < 0.001, "Age should be very small for newly created pet, got: {}", age_hours);
+    }
+
+    #[test]
+    fn test_age_in_hours_calculation() {
+        let mut pet = Pet::new();
+
+        // Set birth time to 2 hours ago
+        let two_hours_ago = Utc::now() - chrono::Duration::hours(2);
+        pet.birth_time = two_hours_ago;
+
+        let age_hours = pet.age_in_hours();
+
+        // Should be approximately 2 hours (allowing small margin for test execution time)
+        assert!(age_hours >= 1.98 && age_hours <= 2.02,
+                "Expected approximately 2 hours, got: {}", age_hours);
+    }
+
+    #[test]
+    fn test_age_in_hours_with_fractional_time() {
+        let mut pet = Pet::new();
+
+        // Set birth time to 1.5 hours ago (90 minutes)
+        let ninety_minutes_ago = Utc::now() - chrono::Duration::minutes(90);
+        pet.birth_time = ninety_minutes_ago;
+
+        let age_hours = pet.age_in_hours();
+
+        // Should be approximately 1.5 hours
+        assert!(age_hours >= 1.48 && age_hours <= 1.52,
+                "Expected approximately 1.5 hours, got: {}", age_hours);
+    }
+
+    #[test]
+    fn test_age_in_hours_with_old_pet() {
+        let mut pet = Pet::new();
+
+        // Set birth time to 48 hours ago (2 days)
+        let two_days_ago = Utc::now() - chrono::Duration::hours(48);
+        pet.birth_time = two_days_ago;
+
+        let age_hours = pet.age_in_hours();
+
+        // Should be approximately 48 hours
+        assert!(age_hours >= 47.98 && age_hours <= 48.02,
+                "Expected approximately 48 hours, got: {}", age_hours);
+    }
+
+    #[test]
+    fn test_age_in_hours_with_various_durations() {
+        // Test various age scenarios
+        let test_cases = vec![
+            (chrono::Duration::minutes(30), 0.5),   // 30 minutes = 0.5 hours
+            (chrono::Duration::hours(1), 1.0),      // 1 hour
+            (chrono::Duration::hours(6), 6.0),      // 6 hours
+            (chrono::Duration::hours(24), 24.0),    // 1 day
+            (chrono::Duration::hours(168), 168.0),  // 1 week
+        ];
+
+        for (duration, expected_hours) in test_cases {
+            let mut pet = Pet::new();
+            let birth_time = Utc::now() - duration;
+            pet.birth_time = birth_time;
+
+            let actual_age = pet.age_in_hours();
+            let margin = expected_hours * 0.01; // 1% margin for test timing
+
+            assert!((actual_age - expected_hours).abs() < margin,
+                    "Expected {} hours ±{}, got: {}", expected_hours, margin, actual_age);
+        }
+    }
+
+    #[test]
+    fn test_age_in_hours_consistency_over_time() {
+        let mut pet = Pet::new();
+
+        // Set a fixed birth time
+        let fixed_birth_time = Utc::now() - chrono::Duration::hours(3);
+        pet.birth_time = fixed_birth_time;
+
+        // Take multiple age measurements
+        let age1 = pet.age_in_hours();
+
+        // Wait a tiny bit
+        std::thread::sleep(std::time::Duration::from_millis(10));
+
+        let age2 = pet.age_in_hours();
+
+        // Age should increase (even if very slightly)
+        assert!(age2 >= age1, "Age should not decrease over time");
+
+        // Both should be approximately 3 hours
+        assert!(age1 >= 2.98 && age1 <= 3.02, "First measurement should be ~3 hours");
+        assert!(age2 >= 2.98 && age2 <= 3.02, "Second measurement should be ~3 hours");
+    }
+
+    #[test]
+    fn test_age_in_hours_matches_helper_function() {
+        // Test that age calculation is consistent with our helper time functions
+        let pet = create_test_pet(50, 50, 50, 50, 50);
+
+        // Both birth_time and last_updated are set to the same test time in helper
+        assert_eq!(pet.birth_time, pet.last_updated);
+
+        // Age and hours since last update should be the same for this pet
+        let age_hours = pet.age_in_hours();
+        let hours_since_update = pet.hours_since_last_update();
+
+        // Should be very close (within 0.001 hours = 3.6 seconds)
+        let diff = (age_hours - hours_since_update).abs();
+        assert!(diff < 0.001,
+                "Age ({}) and hours since update ({}) should be nearly identical",
+                age_hours, hours_since_update);
+    }
+
+    #[test]
+    fn test_age_calculation_independent_of_updates() {
+        let mut pet = Pet::new();
+
+        // Set birth time to 5 hours ago
+        let five_hours_ago = Utc::now() - chrono::Duration::hours(5);
+        pet.birth_time = five_hours_ago;
+
+        // Record initial age
+        let initial_age = pet.age_in_hours();
+        assert!(initial_age >= 4.98 && initial_age <= 5.02, "Initial age should be ~5 hours");
+
+        // Apply some updates (which change last_updated but not birth_time)
+        pet.update(1.0); // This updates last_updated
+        pet.update(2.0); // This also updates last_updated
+
+        // Age should still be based on birth_time, not affected by updates
+        let age_after_updates = pet.age_in_hours();
+
+        // Age should still be approximately 5 hours (maybe slightly more due to test execution time)
+        assert!(age_after_updates >= initial_age, "Age should not decrease after updates");
+        assert!(age_after_updates <= initial_age + 0.01,
+                "Age should only increase slightly due to test execution time");
+
+        // Verify that hours_since_last_update is different (should be close to 0)
+        let hours_since_update = pet.hours_since_last_update();
+        assert!(hours_since_update < 0.01,
+                "Hours since update should be very small, got: {}", hours_since_update);
+
+        // They should be significantly different
+        assert!(age_after_updates - hours_since_update > 4.9,
+                "Age ({}) and hours since update ({}) should be very different",
+                age_after_updates, hours_since_update);
+    }
+
+    #[test]
+    fn test_age_in_hours_with_future_birth_time() {
+        let mut pet = Pet::new();
+
+        // Set birth time to future (shouldn't happen in normal usage, but test edge case)
+        let one_hour_future = Utc::now() + chrono::Duration::hours(1);
+        pet.birth_time = one_hour_future;
+
+        let age_hours = pet.age_in_hours();
+
+        // Should be negative (pet not born yet)
+        assert!(age_hours < 0.0, "Age should be negative for future birth time");
+        assert!(age_hours >= -1.02 && age_hours <= -0.98,
+                "Expected approximately -1 hour, got: {}", age_hours);
+    }
+
+    #[test]
+    fn test_age_calculation_with_serialization() {
+        // Test that age calculation works correctly after serialization/deserialization
+        let mut pet = Pet::new();
+
+        // Set specific birth time
+        let six_hours_ago = Utc::now() - chrono::Duration::hours(6);
+        pet.birth_time = six_hours_ago;
+
+        // Serialize and deserialize
+        let serialized = serde_json::to_string(&pet).expect("Should serialize");
+        let deserialized: Pet = serde_json::from_str(&serialized).expect("Should deserialize");
+
+        // Age calculation should work the same
+        let original_age = pet.age_in_hours();
+        let deserialized_age = deserialized.age_in_hours();
+
+        // Should be very close (within milliseconds)
+        let diff = (original_age - deserialized_age).abs();
+        assert!(diff < 0.001,
+                "Age should be preserved after serialization. Original: {}, Deserialized: {}",
+                original_age, deserialized_age);
+
+        // Both should be approximately 6 hours
+        assert!(original_age >= 5.98 && original_age <= 6.02);
+        assert!(deserialized_age >= 5.98 && deserialized_age <= 6.02);
     }
 }
