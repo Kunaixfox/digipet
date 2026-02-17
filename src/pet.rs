@@ -20,6 +20,21 @@ pub struct Pet {
     pub cleanliness: u8,
 }
 
+impl Pet {
+    /// Creates a new Pet with balanced default starting stats
+    /// All stats are initialized to 50, representing a healthy, balanced state
+    #[allow(dead_code)]
+    pub fn new() -> Self {
+        Pet {
+            happiness: 50,
+            health: 50,
+            hunger: 50,
+            energy: 50,
+            cleanliness: 50,
+        }
+    }
+}
+
 /// Represents the different emotional and physical states a pet can be in
 /// Based on the pet's current stat values
 #[allow(dead_code)]
@@ -40,6 +55,36 @@ pub enum PetState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_pet_new_constructor() {
+        let pet = Pet::new();
+
+        // Verify all stats are initialized to 50 (balanced starting values)
+        assert_eq!(pet.happiness, 50);
+        assert_eq!(pet.health, 50);
+        assert_eq!(pet.hunger, 50);
+        assert_eq!(pet.energy, 50);
+        assert_eq!(pet.cleanliness, 50);
+    }
+
+    #[test]
+    fn test_pet_new_creates_multiple_instances() {
+        // Test that Pet::new() can create multiple independent instances
+        let pet1 = Pet::new();
+        let pet2 = Pet::new();
+
+        // Both pets should have the same default values
+        assert_eq!(pet1.happiness, pet2.happiness);
+        assert_eq!(pet1.health, pet2.health);
+        assert_eq!(pet1.hunger, pet2.hunger);
+        assert_eq!(pet1.energy, pet2.energy);
+        assert_eq!(pet1.cleanliness, pet2.cleanliness);
+
+        // Verify they both have the expected default values of 50
+        assert_eq!(pet1.happiness, 50);
+        assert_eq!(pet2.happiness, 50);
+    }
 
     #[test]
     fn test_pet_struct_creation() {
