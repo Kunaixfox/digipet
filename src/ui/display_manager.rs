@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager};
 use crate::ui::error_display::ErrorMessage;
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
@@ -79,6 +79,8 @@ pub struct DisplayManager {
     action_cooldowns: Option<crate::actions::ActionCooldowns>,
     /// Error display component instance for showing error messages
     error_display: Option<ErrorDisplay>,
+    /// Feedback manager for handling visual feedback and overlays
+    feedback_manager: FeedbackManager,
 }
 
 /// Snapshot of pet state for change detection
@@ -357,6 +359,7 @@ impl DisplayManager {
             death_screen: None,
             action_cooldowns: None,
             error_display: None,
+            feedback_manager: FeedbackManager::new(),
         }
     }
 
@@ -407,6 +410,7 @@ impl DisplayManager {
             death_screen: None,
             action_cooldowns: None,
             error_display: None,
+            feedback_manager: FeedbackManager::new(),
         }
     }
 
@@ -455,6 +459,7 @@ impl DisplayManager {
             death_screen: None,
             action_cooldowns: None,
             error_display: None,
+            feedback_manager: FeedbackManager::new(),
         }
     }
 
@@ -999,6 +1004,10 @@ impl DisplayManager {
     /// `true` if the display was updated, `false` if no update was needed
     #[allow(dead_code)]
     pub fn update_and_render(&mut self, frame: &mut Frame, save_data: &SaveData) -> bool {
+        // Update feedback manager to clean up expired feedback
+        // This ensures automatic cleanup of expired feedback items
+        self.feedback_manager.update();
+
         // Check if message has expired
         if let Some(expires_at) = self.message_expires_at {
             if Instant::now() >= expires_at {
@@ -1082,6 +1091,10 @@ impl DisplayManager {
             }
         }
 
+        // Render feedback overlay as the topmost visible element (except death screen)
+        // This provides immediate visual feedback without interfering with main UI
+        self.render_feedback_overlay(frame);
+
         // Clear dirty flags after rendering
         self.clear_dirty_flags();
 
@@ -1097,6 +1110,34 @@ impl DisplayManager {
             .block(Block::default().borders(Borders::ALL))
             .alignment(Alignment::Center);
         frame.render_widget(title, area);
+    }
+
+    /// Render feedback overlay with priority-based display and automatic cleanup
+    ///
+    /// This method renders active feedback items as floating overlays that provide
+    /// immediate visual response to user interactions. Feedback is displayed in
+    /// priority order with automatic cleanup of expired items.
+    fn render_feedback_overlay(&mut self, frame: &mut Frame) {
+        // Use a dedicated area in the top-right corner for feedback overlay
+        // This position is visible but doesn't interfere with main UI elements
+        let frame_size = frame.size();
+
+        // Position the feedback overlay in the top-right corner
+        // Width: 30% of screen width (minimum 15, maximum 40 characters)
+        // Height: 25% of screen height (minimum 3, maximum 8 lines)
+        let overlay_width = (frame_size.width * 3 / 10).clamp(15, 40);
+        let overlay_height = (frame_size.height / 4).clamp(3, 8);
+
+        // Position at top-right with small margin
+        let overlay_area = Rect {
+            x: frame_size.width.saturating_sub(overlay_width + 1),
+            y: 1, // One line from top
+            width: overlay_width,
+            height: overlay_height,
+        };
+
+        // Render the feedback overlay using the feedback manager
+        self.feedback_manager.render_overlay(frame, overlay_area);
     }
 
     /// Render the pet display area with sprite and basic info (optimized version)
@@ -1808,6 +1849,70 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn get_action_cooldowns_mut(&mut self) -> Option<&mut crate::actions::ActionCooldowns> {
         self.action_cooldowns.as_mut()
+    }
+
+    /// Get a reference to the feedback manager
+    #[allow(dead_code)]
+    pub fn get_feedback_manager(&self) -> &FeedbackManager {
+        &self.feedback_manager
+    }
+
+    /// Get a mutable reference to the feedback manager
+    #[allow(dead_code)]
+    pub fn get_feedback_manager_mut(&mut self) -> &mut FeedbackManager {
+        &mut self.feedback_manager
+    }
+
+    /// Add button press feedback to the feedback manager
+    ///
+    /// This method provides a convenient interface for adding immediate
+    /// button press feedback without directly accessing the feedback manager.
+    ///
+    /// # Arguments
+    /// * `action` - The player action that was pressed
+    pub fn add_button_press_feedback(&mut self, action: crate::actions::PlayerAction) {
+        self.feedback_manager.add_button_press(action);
+        self.needs_refresh = true; // Force refresh to show feedback
+    }
+
+    /// Add action execution feedback to the feedback manager
+    ///
+    /// This method provides a convenient interface for adding action execution
+    /// feedback without directly accessing the feedback manager.
+    ///
+    /// # Arguments
+    /// * `action` - The player action that was executed
+    /// * `result` - The result of the action execution
+    pub fn add_action_execution_feedback(&mut self, action: crate::actions::PlayerAction, result: crate::actions::DetailedActionResult) {
+        self.feedback_manager.add_action_execution(action, result);
+        self.needs_refresh = true; // Force refresh to show feedback
+    }
+
+    /// Add status change feedback to the feedback manager
+    ///
+    /// This method provides a convenient interface for adding status change
+    /// feedback without directly accessing the feedback manager.
+    ///
+    /// # Arguments
+    /// * `message` - The status change message
+    /// * `is_positive` - Whether this is a positive or negative change
+    #[allow(dead_code)]
+    pub fn add_status_change_feedback(&mut self, message: String, is_positive: bool) {
+        self.feedback_manager.add_status_change(message, is_positive);
+        self.needs_refresh = true; // Force refresh to show feedback
+    }
+
+    /// Add evolution feedback to the feedback manager
+    ///
+    /// This method provides a convenient interface for adding evolution
+    /// feedback without directly accessing the feedback manager.
+    ///
+    /// # Arguments
+    /// * `message` - The evolution message
+    #[allow(dead_code)]
+    pub fn add_evolution_feedback(&mut self, message: String) {
+        self.feedback_manager.add_evolution(message);
+        self.needs_refresh = true; // Force refresh to show feedback
     }
 }
 

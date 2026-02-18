@@ -534,9 +534,22 @@ fn run_tui_mode(
 
                     // Handle action keys (1-5) with actual pet action execution and error handling
                     if input::can_execute_action_from_key(key) {
-                    let action_result = input::execute_action_from_key(key, &mut save_data.pet, &mut action_cooldowns);
+                        // Convert key to action for feedback
+                        let input_action = input::process_key_input(key);
+                        if let Some(player_action) = input::input_action_to_player_action(input_action) {
+                            // Add button press feedback for immediate visual response
+                            display_manager.add_button_press_feedback(player_action);
+                        }
+
+                        let action_result = input::execute_action_from_key(key, &mut save_data.pet, &mut action_cooldowns);
 
                     if let Some(result) = action_result {
+                        // Add action execution feedback with stat change visualizations
+                        let input_action = input::process_key_input(key);
+                        if let Some(player_action) = input::input_action_to_player_action(input_action) {
+                            display_manager.add_action_execution_feedback(player_action, result.clone());
+                        }
+
                         // Handle action execution result through error handler
                         let recovery_result = error_handler.handle_action_execution_error(&result);
 

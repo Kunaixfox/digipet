@@ -241,7 +241,6 @@ pub fn get_action_number(key: KeyCode) -> Option<u8> {
 /// assert_eq!(input_action_to_player_action(InputAction::Feed), Some(PlayerAction::Feed));
 /// assert_eq!(input_action_to_player_action(InputAction::Quit), None);
 /// ```
-#[allow(dead_code)]
 pub fn input_action_to_player_action(input_action: InputAction) -> Option<PlayerAction> {
     match input_action {
         InputAction::Feed => Some(PlayerAction::Feed),
