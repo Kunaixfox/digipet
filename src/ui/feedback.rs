@@ -48,6 +48,15 @@ pub enum FeedbackType {
         /// When the evolution occurred
         timestamp: Instant,
     },
+    /// System feedback - feedback for system events (save operations, error recovery, achievements)
+    System {
+        /// System event message
+        message: String,
+        /// Whether this is a positive system event (success) or negative (error)
+        is_positive: bool,
+        /// When the system event occurred
+        timestamp: Instant,
+    },
 }
 
 impl FeedbackType {
@@ -58,6 +67,7 @@ impl FeedbackType {
             FeedbackType::ActionExecution { .. } => Duration::from_secs(3), // Long enough to read
             FeedbackType::StatusChange { .. } => Duration::from_secs(2), // Moderate duration
             FeedbackType::Evolution { .. } => Duration::from_secs(5), // Important, longer display
+            FeedbackType::System { .. } => Duration::from_secs(4), // System events need good visibility
         }
     }
 
@@ -80,6 +90,13 @@ impl FeedbackType {
                 }
             }
             FeedbackType::Evolution { .. } => Color::LightBlue, // Special color for evolution
+            FeedbackType::System { is_positive, .. } => {
+                if *is_positive {
+                    Color::LightGreen // Positive system events are light green
+                } else {
+                    Color::LightRed // Negative system events are light red
+                }
+            }
         }
     }
 
@@ -98,6 +115,13 @@ impl FeedbackType {
             FeedbackType::Evolution { message, .. } => {
                 format!("✨ {} ✨", message)
             }
+            FeedbackType::System { message, is_positive, .. } => {
+                if *is_positive {
+                    format!("✓ {}", message) // Success checkmark
+                } else {
+                    format!("⚠ {}", message) // Warning symbol
+                }
+            }
         }
     }
 
@@ -108,6 +132,7 @@ impl FeedbackType {
             FeedbackType::ActionExecution { timestamp, .. } => timestamp,
             FeedbackType::StatusChange { timestamp, .. } => timestamp,
             FeedbackType::Evolution { timestamp, .. } => timestamp,
+            FeedbackType::System { timestamp, .. } => timestamp,
         };
 
         timestamp.elapsed() < self.display_duration()
@@ -133,6 +158,9 @@ impl FeedbackType {
             }
             FeedbackType::Evolution { .. } => {
                 style = style.add_modifier(Modifier::BOLD | Modifier::SLOW_BLINK);
+            }
+            FeedbackType::System { .. } => {
+                style = style.add_modifier(Modifier::BOLD);
             }
         }
 
@@ -231,6 +259,21 @@ impl FeedbackManager {
 
         let feedback = FeedbackType::Evolution {
             message,
+            timestamp: Instant::now(),
+        };
+
+        self.add_feedback(feedback);
+    }
+
+    /// Add system feedback for system events (save operations, error recovery, achievements)
+    pub fn add_system_feedback(&mut self, message: String, is_positive: bool) {
+        if !self.enabled {
+            return;
+        }
+
+        let feedback = FeedbackType::System {
+            message,
+            is_positive,
             timestamp: Instant::now(),
         };
 
@@ -448,6 +491,7 @@ impl FeedbackManager {
         let mut action_executions = 0;
         let mut status_changes = 0;
         let mut evolutions = 0;
+        let mut systems = 0;
 
         for feedback in &self.active_feedback {
             match feedback {
@@ -455,6 +499,7 @@ impl FeedbackManager {
                 FeedbackType::ActionExecution { .. } => action_executions += 1,
                 FeedbackType::StatusChange { .. } => status_changes += 1,
                 FeedbackType::Evolution { .. } => evolutions += 1,
+                FeedbackType::System { .. } => systems += 1,
             }
         }
 
@@ -464,6 +509,7 @@ impl FeedbackManager {
             action_executions,
             status_changes,
             evolutions,
+            systems,
             enabled: self.enabled,
         }
     }
@@ -482,6 +528,8 @@ pub struct FeedbackStats {
     pub status_changes: usize,
     /// Number of evolution feedback items
     pub evolutions: usize,
+    /// Number of system feedback items
+    pub systems: usize,
     /// Whether feedback is enabled
     pub enabled: bool,
 }
@@ -639,6 +687,46 @@ mod tests {
     }
 
     #[test]
+    fn test_system_feedback() {
+        let mut manager = FeedbackManager::new();
+
+        // Test positive system feedback (save success)
+        manager.add_system_feedback("Game saved successfully".to_string(), true);
+
+        let feedback = &manager.get_active_feedback()[0];
+        match feedback {
+            FeedbackType::System { message, is_positive, .. } => {
+                assert_eq!(message, "Game saved successfully");
+                assert!(*is_positive);
+                assert_eq!(feedback.get_message(), "✓ Game saved successfully");
+                assert_eq!(feedback.get_color(), Color::LightGreen);
+            }
+            _ => panic!("Expected system feedback"),
+        }
+
+        manager.clear_all();
+
+        // Test negative system feedback (save error)
+        manager.add_system_feedback("Save operation failed".to_string(), false);
+
+        let feedback = &manager.get_active_feedback()[0];
+        match feedback {
+            FeedbackType::System { message, is_positive, .. } => {
+                assert_eq!(message, "Save operation failed");
+                assert!(!*is_positive);
+                assert_eq!(feedback.get_message(), "⚠ Save operation failed");
+                assert_eq!(feedback.get_color(), Color::LightRed);
+            }
+            _ => panic!("Expected system feedback"),
+        }
+
+        // Test system feedback duration and style
+        assert_eq!(feedback.display_duration(), Duration::from_secs(4));
+        let style = feedback.get_style();
+        assert!(style.add_modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
     fn test_feedback_expiration() {
         let mut manager = FeedbackManager::new();
 
@@ -706,6 +794,7 @@ mod tests {
         assert_eq!(stats.action_executions, 1);
         assert_eq!(stats.status_changes, 1);
         assert_eq!(stats.evolutions, 0); // Was not added due to limit
+        assert_eq!(stats.systems, 0); // Was not added due to limit
         assert!(stats.enabled);
 
         // Test with evolution separately
@@ -713,6 +802,7 @@ mod tests {
         manager.add_evolution("Evolution".to_string());
         let evolution_stats = manager.get_stats();
         assert_eq!(evolution_stats.evolutions, 1);
+        assert_eq!(evolution_stats.systems, 0);
     }
 
     #[test]
@@ -898,6 +988,15 @@ mod tests {
         assert_eq!(evolution_feedback.get_color(), Color::LightBlue, "Should have evolution color");
         assert!(evolution_feedback.is_active(), "Evolution feedback should be active");
         assert!(!evolution_feedback.get_message().is_empty(), "Evolution feedback should have message");
+
+        // Test system feedback separately to verify it works
+        manager.clear_all();
+        manager.add_system_feedback("System operation completed".to_string(), true);
+
+        let system_feedback = &manager.get_active_feedback()[0];
+        assert_eq!(system_feedback.get_color(), Color::LightGreen, "Should have positive system color");
+        assert!(system_feedback.is_active(), "System feedback should be active");
+        assert!(!system_feedback.get_message().is_empty(), "System feedback should have message");
     }
 
     #[test]

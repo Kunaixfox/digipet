@@ -507,6 +507,52 @@ fn run_tui_mode(
 
                 // Add contextual feedback with visual indicators
                 display_manager.add_status_change_feedback(feedback_message.to_string(), is_positive);
+
+                // Task 12: Add system feedback for significant pet recovery achievements
+                match (previous_state, new_state) {
+                    (pet::PetState::Sick, pet::PetState::Happy) => {
+                        display_manager.add_system_feedback(
+                            "Achievement: Pet fully recovered!".to_string(),
+                            true
+                        );
+                    }
+                    (pet::PetState::Sad, pet::PetState::Happy) => {
+                        display_manager.add_system_feedback(
+                            "Achievement: Pet happiness restored!".to_string(),
+                            true
+                        );
+                    }
+                    _ => {} // No system feedback for other transitions
+                }
+            }
+
+            // Task 11: Evolution Feedback Integration
+            // Check for evolution opportunities and trigger celebration feedback
+            let evolution_results = evolution::auto_evolve_pet(&mut save_data.pet);
+            for result in evolution_results {
+                if let evolution::EvolutionResult::Evolved(new_stage) = result {
+                    // Create stage-specific celebration message
+                    let celebration_message = match new_stage {
+                        evolution::EvolutionStage::Baby => "🎉 Your pet hatched! Welcome to the world! 🎉",
+                        evolution::EvolutionStage::Child => "🌟 Your pet grew up! Time for adventures! 🌟",
+                        evolution::EvolutionStage::Teen => "🚀 Your pet is now a teenager! 🚀",
+                        evolution::EvolutionStage::Adult => "👑 Your pet reached adulthood! 👑",
+                        evolution::EvolutionStage::Elder => "🏆 Your pet achieved elder wisdom! 🏆",
+                        evolution::EvolutionStage::Egg => unreachable!("Cannot evolve to Egg"),
+                    };
+
+                    // Add evolution celebration feedback with visual effects
+                    display_manager.add_evolution_feedback(celebration_message.to_string());
+
+                    // Update save data timestamp to persist evolution
+                    save_data.update_timestamp();
+
+                    // Task 12: Add system feedback for evolution data persistence
+                    display_manager.add_system_feedback(
+                        "Evolution progress saved".to_string(),
+                        true
+                    );
+                }
             }
         }
 
@@ -526,8 +572,14 @@ fn run_tui_mode(
             match recovery_result {
                 RecoveryResult::Success { message } => {
                     // Show recovery success as status message and continue
-                    let status_message = ui::StatusMessage::system(message, false);
+                    let status_message = ui::StatusMessage::system(message.clone(), false);
                     display_manager.add_message(status_message, Duration::from_secs(2));
+
+                    // Task 12: Add system feedback for successful error recovery
+                    display_manager.add_system_feedback(
+                        format!("System recovered: {}", message),
+                        true
+                    );
                     // Continue with rendering - error may be transient
                 }
                 RecoveryResult::Failed { message, can_retry } => {
@@ -538,6 +590,13 @@ fn run_tui_mode(
                             true
                         );
                         display_manager.add_message(status_message, Duration::from_secs(5));
+
+                        // Task 12: Add system feedback for error recovery attempts
+                        display_manager.add_system_feedback(
+                            format!("Attempting system recovery: {}", message),
+                            false
+                        );
+
                         // Small delay before retrying
                         thread::sleep(Duration::from_millis(100));
                     } else {
@@ -598,6 +657,13 @@ fn run_tui_mode(
                                 // Update pet state after successful action
                                 save_data.pet_state = save_data.pet.calculate_state();
                                 save_data.update_timestamp();
+
+                                // Task 12: Add system feedback for successful action data persistence
+                                display_manager.add_system_feedback(
+                                    "Action progress saved".to_string(),
+                                    true
+                                );
+
                                 display_manager.force_refresh();
                             }
                             actions::DetailedActionResult::Failed { message: _ } => {
@@ -636,8 +702,14 @@ fn run_tui_mode(
                     let recovery_result = error_handler.handle_terminal_resize();
                     match recovery_result {
                         RecoveryResult::Success { message } => {
-                            let status_message = ui::StatusMessage::system(message, false);
+                            let status_message = ui::StatusMessage::system(message.clone(), false);
                             display_manager.add_message(status_message, Duration::from_secs(1));
+
+                            // Task 12: Add system feedback for successful resize handling
+                            display_manager.add_system_feedback(
+                                format!("Display adjusted: {}", message),
+                                true
+                            );
                         }
                         RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
                             error_handler.handle_system_error(

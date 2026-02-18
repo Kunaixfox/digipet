@@ -1913,6 +1913,16 @@ impl DisplayManager {
         self.feedback_manager.add_evolution(message);
         self.needs_refresh = true; // Force refresh to show feedback
     }
+
+    /// Add system feedback for system events (save operations, error recovery, achievements)
+    ///
+    /// # Arguments
+    /// * `message` - System event message to display
+    /// * `is_positive` - Whether this is a positive system event (success) or negative (error)
+    pub fn add_system_feedback(&mut self, message: String, is_positive: bool) {
+        self.feedback_manager.add_system_feedback(message, is_positive);
+        self.needs_refresh = true; // Force refresh to show feedback
+    }
 }
 
 impl OverlayManager {
