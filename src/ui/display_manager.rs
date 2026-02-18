@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -58,6 +58,8 @@ pub struct DisplayManager {
     /// Layout configuration settings for customizing UI behavior
     #[allow(dead_code)]
     layout_config: LayoutConfig,
+    /// Current layout mode based on terminal size
+    current_layout_mode: LayoutMode,
 }
 
 /// Snapshot of pet state for change detection
@@ -169,6 +171,27 @@ struct ComponentChanges {
     actions: bool,
 }
 
+/// Configuration for rendering components based on layout mode
+#[derive(Debug, Clone)]
+struct RenderConfig {
+    /// Whether to show detailed statistics information
+    show_detailed_stats: bool,
+    /// Whether to show extended action information
+    show_extended_actions: bool,
+    /// Whether to use compact message display
+    use_compact_messages: bool,
+    /// Pet sprite size preference
+    pet_sprite_size: PetSpriteSize,
+}
+
+/// Pet sprite size options for different layout modes
+#[derive(Debug, Clone)]
+enum PetSpriteSize {
+    Small,
+    Medium,
+    Large,
+}
+
 impl ComponentChanges {
     fn all() -> Self {
         Self {
@@ -231,6 +254,7 @@ impl DisplayManager {
             performance_stats: PerformanceStats::default(),
             ui_layout: initial_ui_layout,
             layout_config: default_layout_config,
+            current_layout_mode: LayoutMode::Standard, // Default to standard mode
         }
     }
 
@@ -271,6 +295,7 @@ impl DisplayManager {
             performance_stats: PerformanceStats::default(),
             ui_layout: initial_ui_layout,
             layout_config: default_layout_config,
+            current_layout_mode: LayoutMode::Standard, // Default to standard mode
         }
     }
 
@@ -309,6 +334,7 @@ impl DisplayManager {
             performance_stats: PerformanceStats::default(),
             ui_layout: initial_ui_layout,
             layout_config: default_layout_config,
+            current_layout_mode: LayoutMode::Standard, // Default to standard mode
         }
     }
 
@@ -610,27 +636,34 @@ impl DisplayManager {
     /// Render the complete display with performance optimizations
     ///
     /// This renders UI components selectively based on dirty flags to improve
-    /// performance by avoiding unnecessary redraws.
+    /// performance by avoiding unnecessary redraws. Now includes responsive layout
+    /// mode detection and corresponding render methods.
     pub fn render_display(&mut self, frame: &mut Frame, save_data: &SaveData) {
         let render_start = Instant::now();
+
+        // Update layout mode based on current frame size
+        self.update_layout_mode(frame.size());
 
         // Check if layout needs updating for current frame size
         if self.needs_layout_update(frame.size()) {
             self.handle_resize(frame.size());
         }
 
+        // Get rendering configuration for current layout mode
+        let render_config = self.get_render_config();
+
         // Always render all components — ratatui clears the buffer each frame
         // and diffs internally, so skipping components makes them disappear.
         let title_area = UiLayout::get_title_area(frame.size());
         self.render_title(frame, title_area);
-        self.render_pet_display_optimized(frame, self.ui_layout.pet_display, save_data);
-        self.render_stats(frame, self.ui_layout.stats_area, &save_data.pet);
-        self.render_actions(frame, self.ui_layout.actions_area);
+        self.render_pet_display_responsive(frame, self.ui_layout.pet_display, save_data, &render_config);
+        self.render_stats_responsive(frame, self.ui_layout.stats_area, &save_data.pet, &render_config);
+        self.render_actions_responsive(frame, self.ui_layout.actions_area, &render_config);
 
         if let Some(message) = &self.current_message {
-            self.render_status_message(frame, self.ui_layout.messages_area, message);
+            self.render_status_message_responsive(frame, self.ui_layout.messages_area, message, &render_config);
         } else {
-            self.render_help(frame, self.ui_layout.messages_area);
+            self.render_help_responsive(frame, self.ui_layout.messages_area, &render_config);
         }
 
         // Clear dirty flags after rendering
@@ -805,6 +838,160 @@ impl DisplayManager {
         }
     }
 
+    /// Render the pet display area with responsive layout support
+    fn render_pet_display_responsive(&mut self, frame: &mut Frame, area: Rect, save_data: &SaveData, render_config: &RenderConfig) {
+        let pet = &save_data.pet;
+        let state = save_data.pet_state;
+
+        // Get cached sprite content (avoids repeated string operations)
+        let sprite_lines = self.get_cached_sprite(pet);
+
+        // Create display content with responsive formatting
+        let mut content_lines = vec![
+            Line::from(vec![
+                Span::raw("Status: "),
+                Span::styled(
+                    format!("{:?}", state),
+                    Style::default().fg(self.get_state_color(&state))
+                ),
+            ]),
+        ];
+
+        // Show evolution stage info based on layout mode
+        match render_config.pet_sprite_size {
+            PetSpriteSize::Large => {
+                content_lines.push(Line::from(vec![
+                    Span::raw("Stage: "),
+                    Span::styled(
+                        format!("{:?}", pet.evolution_stage),
+                        Style::default().fg(Color::Magenta)
+                    ),
+                ]));
+                content_lines.push(Line::from(vec![
+                    Span::raw("Points: "),
+                    Span::styled(
+                        format!("{}", pet.evolution_points),
+                        Style::default().fg(Color::Cyan)
+                    ),
+                ]));
+            },
+            PetSpriteSize::Medium => {
+                content_lines.push(Line::from(vec![
+                    Span::raw("Stage: "),
+                    Span::styled(
+                        format!("{:?}", pet.evolution_stage),
+                        Style::default().fg(Color::Magenta)
+                    ),
+                ]));
+            },
+            PetSpriteSize::Small => {
+                // Compact mode - just show stage briefly
+                content_lines.push(Line::from(vec![
+                    Span::styled(
+                        format!("{:?}", pet.evolution_stage),
+                        Style::default().fg(Color::Magenta)
+                    ),
+                ]));
+            },
+        }
+
+        content_lines.push(Line::from("")); // Empty line before sprite
+
+        // Add sprite lines (possibly truncated for smaller modes)
+        let sprite_limit = match render_config.pet_sprite_size {
+            PetSpriteSize::Large => sprite_lines.len(),
+            PetSpriteSize::Medium => sprite_lines.len().min(6),
+            PetSpriteSize::Small => sprite_lines.len().min(4),
+        };
+
+        for sprite_line in sprite_lines.iter().take(sprite_limit) {
+            content_lines.push(Line::from(Span::styled(
+                sprite_line.clone(),
+                Style::default().fg(Color::Green)
+            )));
+        }
+
+        let pet_display = Paragraph::new(Text::from(content_lines))
+            .block(Block::default().borders(Borders::ALL).title("Pet"))
+            .alignment(Alignment::Center);
+
+        frame.render_widget(pet_display, area);
+    }
+
+    /// Render the stats area with responsive layout support
+    fn render_stats_responsive(&self, frame: &mut Frame, area: Rect, pet: &Pet, render_config: &RenderConfig) {
+        let mut stat_bars = StatBars::new(area)
+            .with_title("Pet Stats")
+            .with_values(render_config.show_detailed_stats);
+
+        stat_bars.render(frame, pet);
+    }
+
+    /// Render the actions menu with responsive layout support
+    fn render_actions_responsive(&self, frame: &mut Frame, area: Rect, render_config: &RenderConfig) {
+        let actions_text = if render_config.show_extended_actions {
+            vec![
+                Line::from("Available Actions:"),
+                Line::from("1. Feed   2. Play   3. Train   4. Clean   5. Sleep"),
+                Line::from(""),
+                Line::from(Span::styled("Press number key to perform action", Style::default().fg(Color::Gray))),
+            ]
+        } else {
+            vec![
+                Line::from("Actions:"),
+                Line::from("1.Feed 2.Play 3.Train 4.Clean 5.Sleep"),
+            ]
+        };
+
+        let actions = Paragraph::new(Text::from(actions_text))
+            .style(Style::default().fg(Color::White))
+            .block(Block::default().borders(Borders::ALL).title("Actions"));
+
+        frame.render_widget(actions, area);
+    }
+
+    /// Render a status message with responsive layout support
+    fn render_status_message_responsive(&self, frame: &mut Frame, area: Rect, message: &StatusMessage, render_config: &RenderConfig) {
+        let color = if message.is_error {
+            Color::Red
+        } else {
+            match message.message_type {
+                MessageType::ActionResult => Color::Green,
+                MessageType::Notification => Color::Cyan,
+                MessageType::System => Color::Yellow,
+            }
+        };
+
+        let content = if render_config.use_compact_messages && message.content.len() > 30 {
+            format!("{}...", &message.content[..27])
+        } else {
+            message.content.clone()
+        };
+
+        let status = Paragraph::new(content)
+            .style(Style::default().fg(color))
+            .block(Block::default().borders(Borders::ALL).title("Status"))
+            .alignment(Alignment::Center);
+
+        frame.render_widget(status, area);
+    }
+
+    /// Render help text with responsive layout support
+    fn render_help_responsive(&self, frame: &mut Frame, area: Rect, render_config: &RenderConfig) {
+        let help_text = if render_config.use_compact_messages {
+            "q/ESC quit • 1-5 actions"
+        } else {
+            "Press 'q' or ESC to quit • Numbers 1-5 for actions"
+        };
+
+        let help = Paragraph::new(help_text)
+            .style(Style::default().fg(Color::Gray))
+            .block(Block::default().borders(Borders::ALL).title("Help"))
+            .alignment(Alignment::Center);
+
+        frame.render_widget(help, area);
+    }
+
     /// Get statistics about display updates (for debugging/testing)
     #[allow(dead_code)]
     pub fn get_stats(&self) -> DisplayStats {
@@ -908,6 +1095,63 @@ impl DisplayManager {
         self.layout_config = new_config.clone();
         self.ui_layout = UiLayout::with_config(current_frame_size, &new_config);
         self.force_refresh();
+    }
+
+    /// Determine and update the current layout mode based on terminal size
+    ///
+    /// This method analyzes the current terminal size and updates the layout mode
+    /// if needed. It's called during resize handling to ensure optimal layout.
+    ///
+    /// # Arguments
+    /// * `frame_size` - The current terminal frame size
+    ///
+    /// # Returns
+    /// True if the layout mode was changed, false if it remained the same
+    pub fn update_layout_mode(&mut self, frame_size: Rect) -> bool {
+        let new_mode = UiLayout::determine_layout_mode(frame_size);
+        if new_mode != self.current_layout_mode {
+            self.current_layout_mode = new_mode.clone();
+            let new_config = UiLayout::get_config_for_mode(&new_mode);
+            self.layout_config = new_config.clone();
+            self.ui_layout = UiLayout::with_config(frame_size, &new_config);
+            self.force_refresh();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Get the current layout mode
+    #[allow(dead_code)]
+    pub fn get_current_layout_mode(&self) -> &LayoutMode {
+        &self.current_layout_mode
+    }
+
+    /// Create layout-specific rendering configuration
+    ///
+    /// This method provides configuration for how to render components
+    /// based on the current layout mode.
+    fn get_render_config(&self) -> RenderConfig {
+        match self.current_layout_mode {
+            LayoutMode::Compact => RenderConfig {
+                show_detailed_stats: false,
+                show_extended_actions: false,
+                use_compact_messages: true,
+                pet_sprite_size: PetSpriteSize::Small,
+            },
+            LayoutMode::Standard => RenderConfig {
+                show_detailed_stats: true,
+                show_extended_actions: true,
+                use_compact_messages: false,
+                pet_sprite_size: PetSpriteSize::Medium,
+            },
+            LayoutMode::Expanded => RenderConfig {
+                show_detailed_stats: true,
+                show_extended_actions: true,
+                use_compact_messages: false,
+                pet_sprite_size: PetSpriteSize::Large,
+            },
+        }
     }
 }
 

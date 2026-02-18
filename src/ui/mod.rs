@@ -55,7 +55,7 @@ pub use evolution_popup::EvolutionPopup;
 #[allow(unused_imports)]
 pub use feedback::{FeedbackManager, FeedbackType, FeedbackStats};
 #[allow(unused_imports)]
-pub use layout::{UiLayout, LayoutConfig};
+pub use layout::{UiLayout, LayoutConfig, LayoutMode};
 #[allow(unused_imports)]
 pub use pet_display::PetDisplay;
 #[allow(unused_imports)]

@@ -199,6 +199,82 @@ impl UiLayout {
     }
 }
 
+/// Layout modes for responsive design based on terminal size
+#[derive(Debug, Clone, PartialEq)]
+pub enum LayoutMode {
+    /// Compact mode for small terminals (< 60 columns)
+    /// Uses minimal spacing and compact components
+    Compact,
+    /// Standard mode for medium terminals (60-100 columns)
+    /// Uses balanced spacing and full features
+    Standard,
+    /// Expanded mode for large terminals (> 100 columns)
+    /// Uses extra spacing and additional information
+    Expanded,
+}
+
+impl UiLayout {
+    /// Determine the appropriate layout mode based on terminal size
+    ///
+    /// This function analyzes the terminal dimensions and returns the most
+    /// appropriate layout mode for optimal user experience.
+    ///
+    /// # Arguments
+    /// * `frame_size` - The current terminal frame size
+    ///
+    /// # Returns
+    /// The recommended layout mode for the given terminal size
+    pub fn determine_layout_mode(frame_size: Rect) -> LayoutMode {
+        match frame_size.width {
+            0..=59 => LayoutMode::Compact,
+            60..=100 => LayoutMode::Standard,
+            _ => LayoutMode::Expanded,
+        }
+    }
+
+    /// Get layout configuration optimized for the given layout mode
+    ///
+    /// # Arguments
+    /// * `mode` - The desired layout mode
+    ///
+    /// # Returns
+    /// A LayoutConfig optimized for the specified mode
+    pub fn get_config_for_mode(mode: &LayoutMode) -> LayoutConfig {
+        match mode {
+            LayoutMode::Compact => LayoutConfig {
+                use_margins: false,
+                margin_size: 0,
+                pet_display_height: 6,
+                actions_height: 3,
+                messages_height: 2,
+            },
+            LayoutMode::Standard => LayoutConfig::default(),
+            LayoutMode::Expanded => LayoutConfig {
+                use_margins: true,
+                margin_size: 2,
+                pet_display_height: 10,
+                actions_height: 6,
+                messages_height: 4,
+            },
+        }
+    }
+
+    /// Create a layout with automatic mode detection
+    ///
+    /// This convenience method combines mode detection and layout creation.
+    ///
+    /// # Arguments
+    /// * `frame_size` - The terminal frame size
+    ///
+    /// # Returns
+    /// A UiLayout configured for the optimal mode for the given size
+    pub fn with_auto_mode(frame_size: Rect) -> Self {
+        let mode = Self::determine_layout_mode(frame_size);
+        let config = Self::get_config_for_mode(&mode);
+        Self::with_config(frame_size, &config)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
