@@ -21,7 +21,7 @@ mod input;
 
 use pet::Pet;
 use save::{SaveData, SaveError};
-use ui::{DisplayManager, StartupScreen, LoadingState, ErrorHandler, RecoveryResult};
+use ui::{DisplayManager, StartupScreen, LoadingState, ErrorHandler, RecoveryResult, ErrorSeverity};
 use terminal::TerminalEvent;
 
 /// Global flag to indicate when the application should shut down
@@ -40,7 +40,20 @@ fn main() {
     if use_tui {
         // Run TUI mode with integrated startup screen (Task 84 implementation)
         if let Err(e) = run_tui_with_startup() {
-            eprintln!("TUI Error: {}", e);
+            // Create temporary error handler for final TUI error display
+            let mut error_handler = ErrorHandler::new();
+            let recovery_result = error_handler.handle_system_error(
+                format!("TUI initialization or operation failed: {}", e),
+                ErrorSeverity::Critical
+            );
+            match recovery_result {
+                RecoveryResult::Success { message } => {
+                    println!("Error recovery succeeded: {}", message);
+                }
+                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                    println!("TUI Error: {}", message);
+                }
+            }
             std::process::exit(1);
         }
     } else {
@@ -54,11 +67,31 @@ fn main() {
                 data
             }
             Err(e) => {
-                eprintln!("Failed to load pet: {}", e);
-                println!("Creating new pet...");
-                let pet = Pet::new();
-                let pet_state = pet.calculate_state();
-                SaveData::new(pet, pet_state)
+                // Create temporary error handler for console mode save error handling
+                let mut error_handler = ErrorHandler::new();
+                let recovery_result = error_handler.handle_save_error(&e, None);
+                match recovery_result {
+                    RecoveryResult::Success { message } => {
+                        println!("Load error recovery succeeded: {}", message);
+                        // Try to load again after recovery
+                        match load_or_create_pet() {
+                            Ok(data) => data,
+                            Err(_) => {
+                                println!("Creating new pet after recovery failed...");
+                                let pet = Pet::new();
+                                let pet_state = pet.calculate_state();
+                                SaveData::new(pet, pet_state)
+                            }
+                        }
+                    }
+                    RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                        println!("Failed to load pet: {}", message);
+                        println!("Creating new pet...");
+                        let pet = Pet::new();
+                        let pet_state = pet.calculate_state();
+                        SaveData::new(pet, pet_state)
+                    }
+                }
             }
         };
 
@@ -75,8 +108,23 @@ fn main() {
 
         // Save on exit
         if let Err(e) = save_pet_on_exit(&save_data) {
-            eprintln!("Failed to save pet on exit: {}", e);
-            std::process::exit(1);
+            // Create temporary error handler for console mode save error handling
+            let mut error_handler = ErrorHandler::new();
+            let recovery_result = error_handler.handle_save_error(&e, None);
+            match recovery_result {
+                RecoveryResult::Success { message } => {
+                    println!("Save error recovery succeeded: {}", message);
+                    // Try to save again after recovery
+                    if let Err(e2) = save_pet_on_exit(&save_data) {
+                        println!("Failed to save pet on exit even after recovery: {}", e2);
+                        std::process::exit(1);
+                    }
+                }
+                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                    println!("Failed to save pet on exit: {}", message);
+                    std::process::exit(1);
+                }
+            }
         }
 
         println!("Pet saved successfully. Goodbye!");
@@ -141,7 +189,7 @@ fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => {
             let _ = error_handler.handle_system_error(
                 format!("Failed to initialize terminal: {}", e),
-                ui::ErrorSeverity::Critical
+                ErrorSeverity::Critical
             );
             return Err(Box::new(e));
         }
@@ -154,7 +202,7 @@ fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
     if let Err(e) = terminal::cleanup_tui() {
         let _ = error_handler.handle_system_error(
             format!("Failed to cleanup terminal: {}", e),
-            ui::ErrorSeverity::Warning
+            ErrorSeverity::Warning
         );
         return Err(Box::new(e));
     }
@@ -220,7 +268,7 @@ fn run_tui_inner(
                                         RecoveryResult::Failed { message, .. } => {
                                             error_handler.handle_system_error(
                                                 format!("Startup recovery failed: {}", message),
-                                                ui::ErrorSeverity::Critical
+                                                ErrorSeverity::Critical
                                             );
                                         }
                                         RecoveryResult::RequiresUserAction { .. } => {
@@ -248,7 +296,7 @@ fn run_tui_inner(
                                         RecoveryResult::Failed { message, .. } => {
                                             error_handler.handle_system_error(
                                                 format!("New game recovery failed: {}", message),
-                                                ui::ErrorSeverity::Critical
+                                                ErrorSeverity::Critical
                                             );
                                             return Err(Box::new(e));
                                         }
@@ -302,7 +350,7 @@ fn run_tui_inner(
                 RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
                     error_handler.handle_system_error(
                         format!("Failed to save on exit: {}", message),
-                        ui::ErrorSeverity::Critical
+                        ErrorSeverity::Critical
                     );
                     return Err(Box::new(e));
                 }
@@ -355,7 +403,7 @@ fn run_tui_mode(
         }) {
             let recovery_result = error_handler.handle_system_error(
                 format!("TUI rendering error: {}", e),
-                ui::ErrorSeverity::Warning
+                ErrorSeverity::Warning
             );
             match recovery_result {
                 RecoveryResult::Success { .. } => {
@@ -431,7 +479,7 @@ fn run_tui_mode(
                         RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
                             error_handler.handle_system_error(
                                 format!("Resize handling failed: {}", message),
-                                ui::ErrorSeverity::Warning
+                                ErrorSeverity::Warning
                             );
                         }
                     }
