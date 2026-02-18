@@ -352,7 +352,6 @@ impl ActionMenu {
     ///
     /// # Arguments
     /// * `pet` - The pet to check action availability against
-    #[allow(dead_code)]
     pub fn update_action_availability(&mut self, pet: &crate::pet::Pet) {
         self.action_availability = self.actions
             .iter()
@@ -368,7 +367,6 @@ impl ActionMenu {
     /// # Arguments
     /// * `pet` - The pet to check action availability against
     /// * `cooldowns` - The action cooldowns tracker
-    #[allow(dead_code)]
     pub fn update_action_availability_with_cooldowns(&mut self, pet: &crate::pet::Pet, cooldowns: &crate::actions::ActionCooldowns) {
         self.action_availability = self.actions
             .iter()

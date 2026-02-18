@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -72,6 +72,10 @@ pub struct DisplayManager {
     status_area: Option<StatusArea>,
     /// Evolution popup component instance
     evolution_popup: Option<EvolutionPopup>,
+    /// Death screen component instance
+    death_screen: Option<DeathScreen>,
+    /// Action cooldowns for tracking action availability
+    action_cooldowns: Option<crate::actions::ActionCooldowns>,
 }
 
 /// Snapshot of pet state for change detection
@@ -347,6 +351,8 @@ impl DisplayManager {
             pet_display: None,
             status_area: None,
             evolution_popup: None,
+            death_screen: None,
+            action_cooldowns: None,
         }
     }
 
@@ -394,6 +400,8 @@ impl DisplayManager {
             pet_display: None,
             status_area: None,
             evolution_popup: None,
+            death_screen: None,
+            action_cooldowns: None,
         }
     }
 
@@ -439,6 +447,8 @@ impl DisplayManager {
             pet_display: None,
             status_area: None,
             evolution_popup: None,
+            death_screen: None,
+            action_cooldowns: None,
         }
     }
 
@@ -700,6 +710,108 @@ impl DisplayManager {
         self.dirty_components.full_redraw = true;
     }
 
+    /// Initialize the death screen component with full-screen overlay
+    ///
+    /// This method sets up the death screen as a full-screen overlay through the layout system,
+    /// as specified in Task 22 acceptance criteria.
+    ///
+    /// # Arguments
+    /// * `frame_size` - Current terminal frame size for full-screen overlay positioning
+    #[allow(dead_code)]
+    pub fn initialize_death_screen(&mut self, frame_size: Rect) {
+        // Register a full-screen overlay for the death screen
+        let overlay_area = self.register_overlay(
+            "death_screen",
+            frame_size,
+            OverlayParams {
+                width: 0,  // Width/height are ignored for FullScreen overlay type
+                height: 0,
+                position_type: OverlayPositionType::FullScreen,
+                z_order: 255, // Maximum z-order - death screen should appear above everything
+                blocks_input: true, // Death screen blocks input to force restart decision
+            },
+        );
+
+        self.death_screen = Some(DeathScreen::new(overlay_area));
+    }
+
+    /// Show death screen for the specified pet
+    ///
+    /// This method integrates with the overlay management system to display
+    /// the death screen as a full-screen overlay when the pet dies.
+    ///
+    /// # Arguments
+    /// * `pet` - The dead pet to display death information for
+    /// * `frame_size` - Current terminal frame size (for overlay updates)
+    #[allow(dead_code)]
+    pub fn show_death_screen(&mut self, pet: &Pet, frame_size: Rect) {
+        // Only show death screen if pet is actually dead
+        if !DeathScreen::should_display(pet) {
+            return;
+        }
+
+        // Ensure the death screen is initialized
+        if self.death_screen.is_none() {
+            self.initialize_death_screen(frame_size);
+        }
+
+        // Update the overlay area in case the terminal size changed
+        if let Some(overlay_info) = self.overlay_manager.active_overlays.get("death_screen") {
+            let current_area = overlay_info.area;
+            if let Some(ref mut death_screen) = self.death_screen {
+                death_screen.update_area(current_area);
+            }
+        }
+
+        // Update death screen with pet information
+        if let Some(ref mut death_screen) = self.death_screen {
+            death_screen.update_from_pet(pet);
+        }
+
+        // Mark for refresh
+        self.needs_refresh = true;
+        self.dirty_components.full_redraw = true;
+        self.adaptive_refresh.activity_level = ActivityLevel::High; // High activity for critical events
+        self.adaptive_refresh.last_activity = Instant::now();
+    }
+
+    /// Check if the death screen is currently visible
+    ///
+    /// # Returns
+    /// true if the death screen overlay is registered and should be displayed
+    pub fn is_death_screen_visible(&self) -> bool {
+        self.overlay_manager.active_overlays.contains_key("death_screen") && self.death_screen.is_some()
+    }
+
+    /// Hide the death screen and clean up the overlay
+    #[allow(dead_code)]
+    pub fn hide_death_screen(&mut self) {
+        self.unregister_overlay("death_screen");
+        self.death_screen = None;
+        self.needs_refresh = true;
+        self.dirty_components.full_redraw = true;
+    }
+
+    /// Get mutable reference to death screen for handling user input
+    ///
+    /// This allows external code to handle navigation and selection within the death screen.
+    ///
+    /// # Returns
+    /// Optional mutable reference to the death screen
+    #[allow(dead_code)]
+    pub fn get_death_screen_mut(&mut self) -> Option<&mut DeathScreen> {
+        self.death_screen.as_mut()
+    }
+
+    /// Get immutable reference to death screen for reading state
+    ///
+    /// # Returns
+    /// Optional immutable reference to the death screen
+    #[allow(dead_code)]
+    pub fn get_death_screen(&self) -> Option<&DeathScreen> {
+        self.death_screen.as_ref()
+    }
+
 
     /// Check if a timed refresh is needed
     ///
@@ -881,7 +993,7 @@ impl DisplayManager {
         self.render_title(frame, self.ui_layout.title_area);
         self.render_pet_display_responsive(frame, self.ui_layout.pet_display, save_data, &render_config);
         self.render_stats_responsive(frame, self.ui_layout.stats_area, &save_data.pet, &render_config);
-        self.render_actions_responsive(frame, self.ui_layout.actions_area, &render_config);
+        self.render_actions_responsive(frame, self.ui_layout.actions_area, &render_config, &save_data.pet);
 
         if let Some(message) = &self.current_message {
             let message_clone = message.clone();
@@ -896,6 +1008,14 @@ impl DisplayManager {
         if self.is_evolution_popup_visible() {
             if let Some(ref popup) = self.evolution_popup {
                 popup.render(frame);
+            }
+        }
+
+        // Render death screen as full-screen overlay if visible
+        // This must be rendered LAST to appear above all other components (highest z-order)
+        if self.is_death_screen_visible() {
+            if let Some(ref mut death_screen) = self.death_screen {
+                death_screen.render(frame);
             }
         }
 
@@ -1119,15 +1239,27 @@ impl DisplayManager {
     }
 
     /// Render the actions menu with responsive layout support using ActionMenu component
-    fn render_actions_responsive(&mut self, frame: &mut Frame, area: Rect, _render_config: &RenderConfig) {
+    fn render_actions_responsive(&mut self, frame: &mut Frame, area: Rect, _render_config: &RenderConfig, pet: &crate::pet::Pet) {
         if let Some(ref mut action_menu) = self.action_menu {
             // Ensure the action menu has the correct area
             action_menu.update_area(area);
+            // Update action availability based on current pet state and cooldowns
+            if let Some(ref cooldowns) = self.action_cooldowns {
+                action_menu.update_action_availability_with_cooldowns(pet, cooldowns);
+            } else {
+                action_menu.update_action_availability(pet);
+            }
             // Render using the ActionMenu component
             action_menu.render(frame);
         } else {
             // Fallback to creating a new ActionMenu if none exists
             let mut new_action_menu = ActionMenu::new(area).with_title("Actions");
+            // Update availability for the new menu
+            if let Some(ref cooldowns) = self.action_cooldowns {
+                new_action_menu.update_action_availability_with_cooldowns(pet, cooldowns);
+            } else {
+                new_action_menu.update_action_availability(pet);
+            }
             new_action_menu.render(frame);
             self.action_menu = Some(new_action_menu);
         }
@@ -1513,8 +1645,9 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn clear_overlays(&mut self) {
         self.overlay_manager.active_overlays.clear();
-        // Also clear the evolution popup
+        // Also clear the evolution popup and death screen
         self.evolution_popup = None;
+        self.death_screen = None;
         self.needs_refresh = true;
         self.dirty_components.full_redraw = true;
     }
@@ -1563,6 +1696,52 @@ impl DisplayManager {
         ) {
             popup.set_area(overlay_info.area);
         }
+
+        // Update death screen area if it exists and is registered
+        if let (Some(ref mut death_screen), Some(overlay_info)) = (
+            &mut self.death_screen,
+            self.overlay_manager.active_overlays.get("death_screen")
+        ) {
+            death_screen.update_area(overlay_info.area);
+        }
+    }
+
+    /// Set action cooldowns for tracking action availability
+    ///
+    /// # Arguments
+    /// * `cooldowns` - The action cooldowns tracker to use
+    pub fn set_action_cooldowns(&mut self, cooldowns: crate::actions::ActionCooldowns) {
+        self.action_cooldowns = Some(cooldowns);
+    }
+
+    /// Update action availability for the action menu based on pet state and cooldowns
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to check action availability against
+    pub fn update_action_availability(&mut self, pet: &crate::pet::Pet) {
+        if let Some(ref mut action_menu) = self.action_menu {
+            if let Some(ref cooldowns) = self.action_cooldowns {
+                action_menu.update_action_availability_with_cooldowns(pet, cooldowns);
+            } else {
+                action_menu.update_action_availability(pet);
+            }
+        }
+    }
+
+    /// Get the action cooldowns reference
+    ///
+    /// # Returns
+    /// Optional reference to the action cooldowns tracker
+    pub fn get_action_cooldowns(&self) -> Option<&crate::actions::ActionCooldowns> {
+        self.action_cooldowns.as_ref()
+    }
+
+    /// Get the action cooldowns mutable reference
+    ///
+    /// # Returns
+    /// Optional mutable reference to the action cooldowns tracker
+    pub fn get_action_cooldowns_mut(&mut self) -> Option<&mut crate::actions::ActionCooldowns> {
+        self.action_cooldowns.as_mut()
     }
 }
 

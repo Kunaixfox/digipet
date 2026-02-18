@@ -257,6 +257,9 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
     // Initialize action cooldowns for pet actions
     let mut action_cooldowns = actions::ActionCooldowns::default();
 
+    // Pass action cooldowns to display manager for action menu integration
+    display_manager.set_action_cooldowns(action_cooldowns.clone());
+
     // Track last update time for pet stats
     let mut last_pet_update = std::time::Instant::now();
     let pet_update_interval = Duration::from_secs(5); // Update every 5 seconds
@@ -294,6 +297,9 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
                     let action_result = input::execute_action_from_key(key, &mut save_data.pet, &mut action_cooldowns);
 
                     if let Some(result) = action_result {
+                        // Update display manager with latest cooldowns after action execution
+                        display_manager.set_action_cooldowns(action_cooldowns.clone());
+
                         match result {
                             actions::DetailedActionResult::Success { message, stat_changes: _ } => {
                                 // Show success message in UI
