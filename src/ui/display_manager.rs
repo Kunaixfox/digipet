@@ -15,7 +15,7 @@
 /// - Cached sprite content to avoid repeated string operations
 /// - Adaptive refresh rates based on activity level
 use ratatui::{
-    layout::{Alignment, Rect},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, Borders, Paragraph},
@@ -23,7 +23,8 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager, SleepDisplay};
+use crate::ui::{StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager, SleepDisplay, CooldownDisplay};
+use crate::ui::cooldown_display::CooldownDisplayMode;
 use crate::ui::error_display::ErrorMessage;
 use std::time::{Duration, Instant};
 use std::collections::{HashMap, VecDeque};
@@ -79,6 +80,8 @@ pub struct DisplayManager {
     action_cooldowns: Option<crate::actions::ActionCooldowns>,
     /// Sleep display component instance for showing when pet is sleeping
     sleep_display: Option<SleepDisplay>,
+    /// Cooldown display component instance for showing action cooldown timers
+    cooldown_display: Option<CooldownDisplay>,
     /// Error display component instance for showing error messages
     error_display: Option<ErrorDisplay>,
     /// Feedback manager for handling visual feedback and overlays
@@ -596,6 +599,7 @@ impl DisplayManager {
             death_screen: None,
             action_cooldowns: None,
             sleep_display: None,
+            cooldown_display: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
@@ -650,6 +654,7 @@ impl DisplayManager {
             death_screen: None,
             action_cooldowns: None,
             sleep_display: None,
+            cooldown_display: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
@@ -702,6 +707,7 @@ impl DisplayManager {
             death_screen: None,
             action_cooldowns: None,
             sleep_display: None,
+            cooldown_display: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
@@ -1637,29 +1643,52 @@ impl DisplayManager {
     }
 
     /// Render the actions menu with responsive layout support using ActionMenu component
+    /// and integrate CooldownDisplay to show cooldown timers alongside available actions
     fn render_actions_responsive(&mut self, frame: &mut Frame, area: Rect, _render_config: &RenderConfig, pet: &crate::pet::Pet) {
-        if let Some(ref mut action_menu) = self.action_menu {
-            // Ensure the action menu has the correct area
-            action_menu.update_area(area);
-            // Update action availability based on current pet state and cooldowns
-            if let Some(ref cooldowns) = self.action_cooldowns {
+        // If we have action cooldowns, split the area to show both action menu and cooldown display
+        if let Some(ref cooldowns) = self.action_cooldowns {
+            // Split the actions area horizontally: 60% for actions menu, 40% for cooldown display
+            let chunks = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+                .split(area);
+
+            let action_area = chunks[0];
+            let cooldown_area = chunks[1];
+
+            // Render the action menu in the left area
+            if let Some(ref mut action_menu) = self.action_menu {
+                action_menu.update_area(action_area);
                 action_menu.update_action_availability_with_cooldowns(pet, cooldowns);
+                action_menu.render(frame);
             } else {
-                action_menu.update_action_availability(pet);
-            }
-            // Render using the ActionMenu component
-            action_menu.render(frame);
-        } else {
-            // Fallback to creating a new ActionMenu if none exists
-            let mut new_action_menu = ActionMenu::new(area).with_title("Actions");
-            // Update availability for the new menu
-            if let Some(ref cooldowns) = self.action_cooldowns {
+                let mut new_action_menu = ActionMenu::new(action_area).with_title("Actions");
                 new_action_menu.update_action_availability_with_cooldowns(pet, cooldowns);
-            } else {
-                new_action_menu.update_action_availability(pet);
+                new_action_menu.render(frame);
+                self.action_menu = Some(new_action_menu);
             }
-            new_action_menu.render(frame);
-            self.action_menu = Some(new_action_menu);
+
+            // Render the cooldown display in the right area
+            if let Some(ref mut cooldown_display) = self.cooldown_display {
+                cooldown_display.set_area(cooldown_area);
+                cooldown_display.render(frame, cooldowns, CooldownDisplayMode::AllActions);
+            } else {
+                let new_cooldown_display = CooldownDisplay::new(cooldown_area);
+                new_cooldown_display.render(frame, cooldowns, CooldownDisplayMode::AllActions);
+                self.cooldown_display = Some(new_cooldown_display);
+            }
+        } else {
+            // No cooldowns available, render just the action menu using the full area
+            if let Some(ref mut action_menu) = self.action_menu {
+                action_menu.update_area(area);
+                action_menu.update_action_availability(pet);
+                action_menu.render(frame);
+            } else {
+                let mut new_action_menu = ActionMenu::new(area).with_title("Actions");
+                new_action_menu.update_action_availability(pet);
+                new_action_menu.render(frame);
+                self.action_menu = Some(new_action_menu);
+            }
         }
     }
 
