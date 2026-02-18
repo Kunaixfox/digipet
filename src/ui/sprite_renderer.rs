@@ -564,7 +564,7 @@ mod tests {
     #[test]
     fn test_render_pet_sprite_convenience_function() {
         let pet = create_test_pet();
-        let area = Rect::new(0, 0, 30, 15);
+        let _area = Rect::new(0, 0, 30, 15);
 
         // The convenience function should not panic
         // Note: We can't test the actual rendering without a full Frame setup

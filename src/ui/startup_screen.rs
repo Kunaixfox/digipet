@@ -694,7 +694,7 @@ mod tests {
     // QA Test: Startup screen supports both loading existing save and new game options
     #[test]
     fn test_qa_supports_load_and_new_game_options() {
-        let screen = StartupScreen::new();
+        let _screen = StartupScreen::new();
 
         // Verify both expected options are present
         let options = StartupOption::all();

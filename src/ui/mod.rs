@@ -117,8 +117,8 @@ mod comprehensive_tui_tests {
     #[test]
     fn test_ui_components_with_data() {
         // Test UI components with actual pet data
-        let pet = create_test_pet();
-        let save_data = create_test_save_data();
+        let _pet = create_test_pet();
+        let _save_data = create_test_save_data();
         let area = Rect::new(0, 0, 40, 20);
 
         // Test components that consume pet data
@@ -202,7 +202,7 @@ mod comprehensive_tui_tests {
         // Test error handling across UI components
         let area = Rect::new(0, 0, 40, 10);
         let _error_handler = ErrorHandler::new();
-        let mut error_display = ErrorDisplay::new(area, true, "Error".to_string());
+        let _error_display = ErrorDisplay::new(area, true, "Error".to_string());
 
         // Test different error types
         let _error_msg = ErrorMessage::action_validation("Test validation error".to_string());
@@ -213,7 +213,7 @@ mod comprehensive_tui_tests {
     fn test_component_state_management() {
         // Test that UI components properly manage their internal state
         let area = Rect::new(0, 0, 40, 10);
-        let pet = create_test_pet();
+        let _pet = create_test_pet();
 
         // Test ActionMenu state
         let action_menu = ActionMenu::new(area);
@@ -225,8 +225,8 @@ mod comprehensive_tui_tests {
         // Note: navigation methods are private, test creation only
 
         // Test component configuration
-        let menu_with_title = ActionMenu::new(area).with_title("Custom Title");
-        let menu_without_borders = ActionMenu::without_borders(area);
+        let _menu_with_title = ActionMenu::new(area).with_title("Custom Title");
+        let _menu_without_borders = ActionMenu::without_borders(area);
 
         // Test display components can handle edge cases
         let small_area = Rect::new(0, 0, 5, 2);

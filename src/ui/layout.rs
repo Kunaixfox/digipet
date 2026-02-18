@@ -795,7 +795,7 @@ mod tests {
                     "Size {}x{} should be identified as below minimum requirements", width, height);
 
             // Layout creation should still not crash, even for below-minimum sizes
-            let layout = UiLayout::new(frame_size);
+            let _layout = UiLayout::new(frame_size);
 
             // The layout may have areas with zero dimensions, but should not crash
             assert!(true, "Layout should not crash even for below-minimum size {}x{}", width, height);
@@ -942,7 +942,7 @@ mod tests {
             let new_size = Rect::new(0, 0, width, height);
 
             // Check if resize is needed
-            let needs_update = layout.needs_resize_update(new_size);
+            let _needs_update = layout.needs_resize_update(new_size);
 
             // Update layout
             layout.update_for_resize(new_size);

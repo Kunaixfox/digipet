@@ -1053,9 +1053,9 @@ mod tests {
 
         // Create test pets with different stat level combinations
         let critical_pet = create_test_pet_with_stats(5, 5, 5, 5, 5);     // All red
-        let low_pet = create_test_pet_with_stats(25, 25, 25, 25, 25);     // Red/LightRed
+        let _low_pet = create_test_pet_with_stats(25, 25, 25, 25, 25);     // Red/LightRed
         let medium_pet = create_test_pet_with_stats(50, 50, 50, 50, 50);  // Yellow
-        let good_pet = create_test_pet_with_stats(75, 75, 75, 75, 75);    // LightGreen
+        let _good_pet = create_test_pet_with_stats(75, 75, 75, 75, 75);    // LightGreen
         let excellent_pet = create_test_pet_with_stats(95, 95, 95, 95, 95); // Green
 
         let test_cases = vec![
@@ -1099,7 +1099,7 @@ mod tests {
             (100, Color::Green), // Maximum value
         ];
 
-        for (value, expected_color) in boundary_values {
+        for (value, _expected_color) in boundary_values {
             let level = StatLevel::from_value(value);
             let actual_color = level.get_color();
 

@@ -297,7 +297,7 @@ fn test_stats_area_integration_with_stat_bars() {
     // StatsPanel should handle all stat ranges within the layout area
     let _stat_bars_with_values = StatsPanel::new(layout.stats_area)
         .with_title("Pet Stats")
-        .with_values(true);
+        .with_progress_bars();
 
     // Component should be configured successfully
 }

@@ -2412,7 +2412,7 @@ mod tests {
     fn test_task86_adaptive_refresh_reduces_frequency() {
         // Test that adaptive refresh reduces update frequency when idle
         let mut manager = DisplayManager::new();
-        let pet = create_test_pet();
+        let _pet = create_test_pet();
 
         // Initial state should be low activity for backward compatibility
         assert_eq!(manager.get_activity_level(), &ActivityLevel::Low, "Should start with low activity for backward compatibility");
@@ -2577,10 +2577,10 @@ mod tests {
                 "Incremental changes should not cause full redraws (prevents flickering)");
 
         // Test: "efficient update cycles"
-        let initial_stats = manager.get_stats();
+        let _initial_stats = manager.get_stats();
 
         // Make several small changes and verify efficiency
-        for i in 0..5 {
+        for _i in 0..5 {
             thread::sleep(Duration::from_millis(2));
             pet.adjust_happiness(-1);
             manager.needs_update(&pet);
