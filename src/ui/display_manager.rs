@@ -684,6 +684,7 @@ impl DisplayManager {
     }
 
     /// Render the pet display area with sprite and basic info (optimized version)
+    #[allow(dead_code)]
     fn render_pet_display_optimized(&mut self, frame: &mut Frame, area: Rect, save_data: &SaveData) {
         let pet = &save_data.pet;
         let state = save_data.pet_state;
@@ -773,6 +774,7 @@ impl DisplayManager {
     }
 
     /// Render the stats area using StatBars component
+    #[allow(dead_code)]
     fn render_stats(&self, frame: &mut Frame, area: Rect, pet: &Pet) {
         let mut stat_bars = StatBars::new(area)
             .with_title("Pet Stats")
@@ -782,6 +784,7 @@ impl DisplayManager {
     }
 
     /// Render the actions menu
+    #[allow(dead_code)]
     fn render_actions(&self, frame: &mut Frame, area: Rect) {
         let actions_text = vec![
             Line::from("Available Actions:"),
@@ -798,6 +801,7 @@ impl DisplayManager {
     }
 
     /// Render a status message
+    #[allow(dead_code)]
     fn render_status_message(&self, frame: &mut Frame, area: Rect, message: &StatusMessage) {
         let color = if message.is_error {
             Color::Red
@@ -818,6 +822,7 @@ impl DisplayManager {
     }
 
     /// Render help text when no status message is active
+    #[allow(dead_code)]
     fn render_help(&self, frame: &mut Frame, area: Rect) {
         let help = Paragraph::new("Press 'q' or ESC to quit • Numbers 1-5 for actions")
             .style(Style::default().fg(Color::Gray))
