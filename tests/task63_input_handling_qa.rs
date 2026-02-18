@@ -96,7 +96,7 @@ mod task63_qa_tests {
         // Test unknown input handling
         assert_eq!(process_key_input(KeyCode::Char('z')), InputAction::Unknown);
         assert_eq!(process_key_input(KeyCode::F(1)), InputAction::Unknown);
-        assert_eq!(process_key_input(KeyCode::Tab), InputAction::Unknown);
+        assert_eq!(process_key_input(KeyCode::Tab), InputAction::CycleStatsDisplayMode);
 
         // Test that the system handles all expected input categories
         let test_keys = vec![
@@ -236,7 +236,7 @@ mod task63_qa_tests {
         assert_eq!(process_key_input(KeyCode::Char('#')), InputAction::Unknown);
 
         // Test control and function keys
-        assert_eq!(process_key_input(KeyCode::Tab), InputAction::Unknown);
+        assert_eq!(process_key_input(KeyCode::Tab), InputAction::CycleStatsDisplayMode);
         assert_eq!(process_key_input(KeyCode::Delete), InputAction::Unknown);
         assert_eq!(process_key_input(KeyCode::Insert), InputAction::Unknown);
         assert_eq!(process_key_input(KeyCode::Home), InputAction::Unknown);
