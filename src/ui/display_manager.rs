@@ -326,6 +326,8 @@ pub enum StatsDisplayMode {
     Detailed,
     /// Historical stats display - stats with trend indicators and history
     Historical,
+    /// Care assessment display - stats with care quality evaluation
+    CareAssessment,
 }
 
 impl Default for StatsDisplayMode {
@@ -337,7 +339,7 @@ impl Default for StatsDisplayMode {
 impl StatsDisplayMode {
     /// Cycle to the next display mode in sequence
     ///
-    /// The cycling order is: Compact → Standard → Detailed → Historical → Compact
+    /// The cycling order is: Compact → Standard → Detailed → Historical → CareAssessment → Compact
     ///
     /// # Returns
     /// The next display mode in the sequence
@@ -346,7 +348,8 @@ impl StatsDisplayMode {
             Self::Compact => Self::Standard,
             Self::Standard => Self::Detailed,
             Self::Detailed => Self::Historical,
-            Self::Historical => Self::Compact,
+            Self::Historical => Self::CareAssessment,
+            Self::CareAssessment => Self::Compact,
         }
     }
 
@@ -360,6 +363,7 @@ impl StatsDisplayMode {
             Self::Standard => "Standard view - all stats with labels",
             Self::Detailed => "Detailed view - stats with progress bars",
             Self::Historical => "Historical view - stats with trends",
+            Self::CareAssessment => "Care assessment - stats with quality evaluation",
         }
     }
 }
@@ -2317,6 +2321,85 @@ impl DisplayManager {
     pub fn get_most_urgent_warning(&self, pet: &Pet) -> Option<String> {
         let prediction = self.get_stat_predictions(pet);
         prediction.warnings.first().map(|w| w.message.clone())
+    }
+
+    /// Get comprehensive care quality assessment for the pet
+    ///
+    /// This provides detailed evaluation including care quality level, numerical score,
+    /// areas for improvement, and specific recommendations for better pet care.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to assess for care quality
+    ///
+    /// # Returns
+    /// CareQualityAssessment with complete evaluation details
+    pub fn get_care_quality_assessment(&self, pet: &Pet) -> crate::ui::stats_panel::CareQualityAssessment {
+        use crate::ui::stats_panel::CareQualityAssessment;
+        CareQualityAssessment::assess(pet)
+    }
+
+    /// Check if the pet needs immediate care attention based on quality assessment
+    ///
+    /// This is a convenience method for the main application loop to quickly determine
+    /// if the pet requires urgent care actions.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to check for immediate care needs
+    ///
+    /// # Returns
+    /// True if the pet needs immediate attention (poor care quality or low care score)
+    #[allow(dead_code)]
+    pub fn needs_immediate_care_attention(&self, pet: &Pet) -> bool {
+        let assessment = self.get_care_quality_assessment(pet);
+        assessment.needs_immediate_attention()
+    }
+
+    /// Get care improvement recommendations for display in status area
+    ///
+    /// This provides actionable care recommendations that can be shown to the user
+    /// in status messages or help displays.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to get care recommendations for
+    ///
+    /// # Returns
+    /// Vector of recommendation messages formatted for display
+    #[allow(dead_code)]
+    pub fn get_care_recommendations(&self, pet: &Pet) -> Vec<String> {
+        let assessment = self.get_care_quality_assessment(pet);
+        assessment.recommendations
+    }
+
+    /// Get areas for improvement messages for display
+    ///
+    /// This identifies specific areas where the pet's care could be enhanced,
+    /// useful for targeted feedback to the player.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze for improvement areas
+    ///
+    /// # Returns
+    /// Vector of improvement area messages formatted for display
+    #[allow(dead_code)]
+    pub fn get_care_improvement_areas(&self, pet: &Pet) -> Vec<String> {
+        let assessment = self.get_care_quality_assessment(pet);
+        assessment.areas_for_improvement
+    }
+
+    /// Get the pet's current care score (0-100)
+    ///
+    /// This provides a numerical representation of care quality that can be used
+    /// for scoring systems, achievements, or detailed analytics.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to get care score for
+    ///
+    /// # Returns
+    /// Care score from 0 (worst possible care) to 100 (perfect care)
+    #[allow(dead_code)]
+    pub fn get_care_score(&self, pet: &Pet) -> u8 {
+        let assessment = self.get_care_quality_assessment(pet);
+        assessment.care_score
     }
 }
 

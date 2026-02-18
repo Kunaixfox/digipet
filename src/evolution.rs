@@ -257,7 +257,7 @@ pub fn auto_evolve_pet(pet: &mut crate::pet::Pet) -> Vec<EvolutionResult> {
 }
 
 /// Care quality assessment used for evolution points calculation
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CareQuality {
     /// Excellent care - all stats above 75
     Excellent,

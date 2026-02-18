@@ -11,6 +11,7 @@ use ratatui::{
     Frame,
 };
 use crate::pet::Pet;
+use crate::evolution::{CareQuality, assess_care_quality};
 use chrono::{DateTime, Utc};
 
 /// Statistics panel component that displays all pet stats with labels
@@ -134,6 +135,7 @@ impl StatsPanel {
             StatsDisplayMode::Standard => self.render(frame, pet),
             StatsDisplayMode::Detailed => self.render_detailed_stats(frame, pet),
             StatsDisplayMode::Historical => self.render_with_trends(frame, pet, trends),
+            StatsDisplayMode::CareAssessment => self.render_with_care_assessment(frame, pet, true),
         }
     }
 
@@ -664,6 +666,120 @@ impl StatsPanel {
         let prediction = self.get_stat_predictions(pet);
         prediction.warnings.into_iter().map(|w| w.message).collect()
     }
+
+    /// Get care quality assessment for the pet
+    ///
+    /// This provides comprehensive care evaluation including quality level,
+    /// numerical score, improvement areas, and recommendations.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to assess for care quality
+    ///
+    /// # Returns
+    /// CareQualityAssessment with complete evaluation
+    pub fn get_care_quality_assessment(&self, pet: &Pet) -> CareQualityAssessment {
+        CareQualityAssessment::assess(pet)
+    }
+
+    /// Render statistics panel with care quality assessment information
+    ///
+    /// This enhanced rendering mode includes care quality score, improvement areas,
+    /// and recommendations alongside the regular stats display.
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    /// * `show_assessment` - Whether to include care quality assessment
+    pub fn render_with_care_assessment(&self, frame: &mut Frame, pet: &Pet, show_assessment: bool) {
+        // Calculate the rendering area (account for borders if enabled)
+        let render_area = if self.show_borders {
+            let block = Block::default()
+                .borders(Borders::ALL)
+                .title("Pet Stats & Care Assessment")
+                .style(Style::default().fg(Color::Cyan));
+
+            let inner_area = block.inner(self.area);
+            frame.render_widget(block, self.area);
+            inner_area
+        } else {
+            self.area
+        };
+
+        if show_assessment {
+            self.render_stats_with_care_quality(frame, pet, render_area);
+        } else {
+            self.render_text_stats(frame, pet, render_area);
+        }
+    }
+
+    /// Render statistics with integrated care quality assessment
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    /// * `area` - The area to render within
+    fn render_stats_with_care_quality(&self, frame: &mut Frame, pet: &Pet, area: Rect) {
+        let assessment = self.get_care_quality_assessment(pet);
+        let mut lines = Vec::new();
+
+        // Add care quality header
+        lines.push(Line::from(vec![
+            Span::styled("Care Quality: ", Style::default().fg(Color::White)),
+            Span::styled(
+                assessment.get_care_quality_display(),
+                Style::default()
+                    .fg(assessment.get_care_quality_color())
+                    .add_modifier(Modifier::BOLD)
+            ),
+        ]));
+
+        // Add a separator line if we have space
+        if area.height > 7 {
+            lines.push(Line::from("─".repeat(area.width.saturating_sub(2).max(10) as usize)));
+        }
+
+        // Add regular stats
+        let stats_text = self.format_stats_text(pet);
+        lines.extend(stats_text.lines);
+
+        // Add care assessment info if we have space
+        if area.height > 10 && !assessment.areas_for_improvement.is_empty() {
+            lines.push(Line::from(""));
+            lines.push(Line::from(vec![
+                Span::styled("Areas for Improvement:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+            ]));
+
+            // Show up to 2 improvement areas to avoid crowding
+            for area_text in assessment.areas_for_improvement.iter().take(2) {
+                if lines.len() as u16 >= area.height {
+                    break;
+                }
+                lines.push(Line::from(vec![
+                    Span::styled("• ", Style::default().fg(Color::Yellow)),
+                    Span::styled(area_text.clone(), Style::default().fg(Color::White)),
+                ]));
+            }
+        }
+
+        // Add top recommendation if we have space
+        if area.height > 15 && !assessment.recommendations.is_empty() {
+            lines.push(Line::from(""));
+            lines.push(Line::from(vec![
+                Span::styled("💡 ", Style::default().fg(Color::Cyan)),
+                Span::styled(
+                    assessment.recommendations[0].clone(),
+                    Style::default().fg(Color::Cyan)
+                ),
+            ]));
+        }
+
+        let stats_text = Text::from(lines);
+        let stats_paragraph = Paragraph::new(stats_text)
+            .style(Style::default().fg(Color::White))
+            .alignment(Alignment::Left);
+
+        frame.render_widget(stats_paragraph, area);
+    }
 }
 
 /// Represents a prediction for a single stat becoming critical
@@ -791,6 +907,240 @@ impl StatPrediction {
         let soon = self.warnings.iter().filter(|w| w.hours_until_critical > 0.5 && w.hours_until_critical <= 1.0).count();
         let later = self.warnings.iter().filter(|w| w.hours_until_critical > 1.0).count();
         (immediate, soon, later)
+    }
+}
+
+/// Comprehensive care quality assessment for pet care evaluation
+#[derive(Debug, Clone, PartialEq)]
+pub struct CareQualityAssessment {
+    /// Overall care quality level (Excellent, Good, Average, Poor)
+    pub care_quality: CareQuality,
+    /// Numerical care score (0-100) for precise evaluation
+    pub care_score: u8,
+    /// Areas where the pet needs improvement
+    pub areas_for_improvement: Vec<String>,
+    /// Specific recommendations for better care
+    pub recommendations: Vec<String>,
+    /// Timestamp when assessment was performed
+    pub assessed_at: DateTime<Utc>,
+}
+
+impl CareQualityAssessment {
+    /// Perform comprehensive care quality assessment for a pet
+    ///
+    /// This analyzes all pet statistics to provide:
+    /// - Overall care quality level and numerical score
+    /// - Specific areas needing improvement
+    /// - Actionable recommendations for better care
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to assess for care quality
+    ///
+    /// # Returns
+    /// A CareQualityAssessment with complete evaluation
+    pub fn assess(pet: &Pet) -> Self {
+        let care_quality = assess_care_quality(pet);
+        let care_score = Self::calculate_care_score(pet);
+        let areas_for_improvement = Self::identify_improvement_areas(pet);
+        let recommendations = Self::generate_recommendations(pet, &care_quality);
+
+        Self {
+            care_quality,
+            care_score,
+            areas_for_improvement,
+            recommendations,
+            assessed_at: Utc::now(),
+        }
+    }
+
+    /// Calculate a numerical care score (0-100) based on all pet stats
+    ///
+    /// The score provides a more precise evaluation than the categorical
+    /// CareQuality levels, useful for detailed analysis and trends.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to calculate score for
+    ///
+    /// # Returns
+    /// Care score from 0 (worst possible care) to 100 (perfect care)
+    fn calculate_care_score(pet: &Pet) -> u8 {
+        // Handle dead pets
+        if pet.calculate_state() == crate::pet::PetState::Dead {
+            return 0;
+        }
+
+        // Calculate weighted average of all stats
+        // All stats have equal weight in the overall care score
+        let total_stats = pet.health as u16 +
+                         pet.happiness as u16 +
+                         pet.hunger as u16 +
+                         pet.energy as u16 +
+                         pet.cleanliness as u16;
+
+        let average_stat = total_stats / 5;
+        average_stat as u8
+    }
+
+    /// Identify specific areas where the pet's care could be improved
+    ///
+    /// This looks at individual stats and identifies which ones are below
+    /// acceptable thresholds, providing targeted feedback.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze for improvement areas
+    ///
+    /// # Returns
+    /// Vector of improvement area descriptions
+    fn identify_improvement_areas(pet: &Pet) -> Vec<String> {
+        let mut areas = Vec::new();
+
+        // Check each stat against improvement thresholds
+        if pet.health < 30 {
+            areas.push("Health is critically low".to_string());
+        } else if pet.health < 50 {
+            areas.push("Health could be better".to_string());
+        }
+
+        if pet.happiness < 30 {
+            areas.push("Happiness is critically low".to_string());
+        } else if pet.happiness < 50 {
+            areas.push("Happiness needs attention".to_string());
+        }
+
+        if pet.hunger < 30 {
+            areas.push("Pet is very hungry".to_string());
+        } else if pet.hunger < 50 {
+            areas.push("Pet could use more food".to_string());
+        }
+
+        if pet.energy < 30 {
+            areas.push("Energy is critically low".to_string());
+        } else if pet.energy < 50 {
+            areas.push("Energy levels need boosting".to_string());
+        }
+
+        if pet.cleanliness < 30 {
+            areas.push("Cleanliness is critically low".to_string());
+        } else if pet.cleanliness < 50 {
+            areas.push("Pet needs cleaning".to_string());
+        }
+
+        // If no specific issues, check for excellence opportunities
+        if areas.is_empty() {
+            let excellent_stats = [pet.health, pet.happiness, pet.hunger, pet.energy, pet.cleanliness]
+                .iter()
+                .filter(|&&stat| stat > 75)
+                .count();
+
+            if excellent_stats < 5 {
+                areas.push("Consider maintaining all stats above 75 for excellent care".to_string());
+            }
+        }
+
+        areas
+    }
+
+    /// Generate specific recommendations for improving pet care
+    ///
+    /// Based on the current care quality and specific stat levels, this
+    /// provides actionable advice for the player.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to generate recommendations for
+    /// * `care_quality` - Current care quality assessment
+    ///
+    /// # Returns
+    /// Vector of specific care recommendations
+    fn generate_recommendations(pet: &Pet, care_quality: &CareQuality) -> Vec<String> {
+        let mut recommendations = Vec::new();
+
+        // General recommendations based on care quality level
+        match care_quality {
+            CareQuality::Excellent => {
+                recommendations.push("Great work! Keep maintaining all stats above 75".to_string());
+                recommendations.push("Your pet is thriving with excellent care".to_string());
+            }
+            CareQuality::Good => {
+                recommendations.push("Good care! Try to get all stats above 75 for excellence".to_string());
+            }
+            CareQuality::Average => {
+                recommendations.push("Focus on getting more stats above 50".to_string());
+                recommendations.push("Regular care actions will improve your pet's condition".to_string());
+            }
+            CareQuality::Poor => {
+                recommendations.push("Immediate attention needed! Focus on critical stats first".to_string());
+                recommendations.push("Use Feed, Play, Train, Clean, and Sleep actions regularly".to_string());
+            }
+        }
+
+        // Specific action recommendations based on lowest stats
+        let stats_with_names = [
+            (pet.health, "Health", "Train your pet to improve health"),
+            (pet.happiness, "Happiness", "Play with your pet to boost happiness"),
+            (pet.hunger, "Hunger", "Feed your pet when hungry (hunger < 50)"),
+            (pet.energy, "Energy", "Let your pet sleep to restore energy"),
+            (pet.cleanliness, "Cleanliness", "Clean your pet regularly"),
+        ];
+
+        // Find the lowest stat for priority recommendation
+        if let Some((_, _, action)) = stats_with_names.iter().min_by_key(|(stat, _, _)| *stat) {
+            recommendations.push(format!("Priority action: {}", action));
+        }
+
+        // Add timing recommendations
+        if pet.energy < 20 {
+            recommendations.push("Consider putting your pet to sleep soon".to_string());
+        }
+        if pet.hunger < 30 {
+            recommendations.push("Feeding is urgently needed".to_string());
+        }
+
+        recommendations
+    }
+
+    /// Get a formatted summary of the care assessment
+    ///
+    /// # Returns
+    /// String summary suitable for display in the UI
+    #[allow(dead_code)]
+    pub fn get_summary(&self) -> String {
+        format!(
+            "Care Quality: {:?} (Score: {})\n{} improvement areas, {} recommendations",
+            self.care_quality,
+            self.care_score,
+            self.areas_for_improvement.len(),
+            self.recommendations.len()
+        )
+    }
+
+    /// Check if the pet needs immediate attention
+    ///
+    /// # Returns
+    /// True if care quality is poor or score is below 30
+    #[allow(dead_code)]
+    pub fn needs_immediate_attention(&self) -> bool {
+        self.care_quality == CareQuality::Poor || self.care_score < 30
+    }
+
+    /// Get color for displaying care quality in UI
+    ///
+    /// # Returns
+    /// Color appropriate for the care quality level
+    pub fn get_care_quality_color(&self) -> Color {
+        match self.care_quality {
+            CareQuality::Excellent => Color::Green,
+            CareQuality::Good => Color::Yellow,
+            CareQuality::Average => Color::Cyan,
+            CareQuality::Poor => Color::Red,
+        }
+    }
+
+    /// Get care quality description with score
+    ///
+    /// # Returns
+    /// Formatted string for UI display
+    pub fn get_care_quality_display(&self) -> String {
+        format!("{:?} ({}%)", self.care_quality, self.care_score)
     }
 }
 
@@ -1139,5 +1489,132 @@ mod tests {
 
         // Should still function after area update
         assert!(panel.can_display_all_stats(), "Should still work after area update");
+    }
+
+    // Tests for CareQualityAssessment system (Task 29)
+    #[test]
+    fn test_care_quality_assessment_excellent_care() {
+        let pet = create_test_pet_with_stats(90, 85, 80, 95, 88);
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        assert_eq!(assessment.care_quality, CareQuality::Excellent);
+        assert!(assessment.care_score >= 80);
+        assert_eq!(assessment.get_care_quality_color(), Color::Green);
+        assert!(!assessment.needs_immediate_attention());
+    }
+
+    #[test]
+    fn test_care_quality_assessment_poor_care() {
+        let pet = create_test_pet_with_stats(20, 15, 25, 30, 10);
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        assert_eq!(assessment.care_quality, CareQuality::Poor);
+        assert!(assessment.care_score < 50);
+        assert_eq!(assessment.get_care_quality_color(), Color::Red);
+        assert!(assessment.needs_immediate_attention());
+        assert!(!assessment.areas_for_improvement.is_empty());
+        assert!(!assessment.recommendations.is_empty());
+    }
+
+    #[test]
+    fn test_care_quality_assessment_dead_pet() {
+        let mut pet = create_test_pet_with_stats(0, 0, 0, 0, 0);
+        // Ensure pet is actually dead by setting health to 0
+        pet.health = 0;
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        assert_eq!(assessment.care_quality, CareQuality::Poor);
+        assert_eq!(assessment.care_score, 0);
+        assert!(assessment.needs_immediate_attention());
+    }
+
+    #[test]
+    fn test_care_quality_assessment_score_calculation() {
+        // Test score calculation accuracy
+        let pet = create_test_pet_with_stats(60, 70, 80, 50, 90);
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        // Score should be average of all stats: (60+70+80+50+90)/5 = 70
+        assert_eq!(assessment.care_score, 70);
+    }
+
+    #[test]
+    fn test_care_quality_assessment_improvement_areas() {
+        let pet = create_test_pet_with_stats(25, 80, 45, 85, 30);
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        // Should identify low health, hunger, and cleanliness
+        assert!(assessment.areas_for_improvement.iter().any(|area| area.contains("Health")));
+        assert!(assessment.areas_for_improvement.iter().any(|area| area.contains("hungry") || area.contains("Hunger")));
+        assert!(assessment.areas_for_improvement.iter().any(|area| area.contains("Cleanliness")));
+    }
+
+    #[test]
+    fn test_care_quality_assessment_recommendations() {
+        let pet = create_test_pet_with_stats(10, 20, 15, 25, 30);
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        // Poor care should generate recommendations
+        assert!(!assessment.recommendations.is_empty());
+        assert!(assessment.recommendations.iter().any(|rec| rec.contains("action") || rec.contains("Priority")));
+    }
+
+    #[test]
+    fn test_care_quality_assessment_boundary_conditions() {
+        // Test edge cases
+        let test_cases = [
+            (100, 100, 100, 100, 100), // Perfect care
+            (0, 0, 0, 0, 0),           // Worst care
+            (50, 50, 50, 50, 50),      // Average care
+            (75, 75, 75, 75, 74),      // Just below excellent threshold
+        ];
+
+        for (h, hap, hun, e, c) in test_cases {
+            let pet = create_test_pet_with_stats(h, hap, hun, e, c);
+            let assessment = CareQualityAssessment::assess(&pet);
+
+            // Assessment should always be valid
+            assert!(assessment.care_score <= 100);
+            assert!(!assessment.get_care_quality_display().is_empty());
+
+            // Quality should match expected levels
+            match assessment.care_score {
+                90..=100 => assert!(matches!(assessment.care_quality, CareQuality::Excellent)),
+                0..=30 => assert!(matches!(assessment.care_quality, CareQuality::Poor)),
+                _ => {} // Other cases are valid for Good/Average
+            }
+        }
+    }
+
+    #[test]
+    fn test_stats_panel_care_assessment_integration() {
+        let area = Rect::new(0, 0, 40, 20);
+        let panel = StatsPanel::new(area);
+        let pet = create_test_pet_with_stats(60, 70, 50, 80, 40);
+
+        // Test that panel can get care assessment
+        let assessment = panel.get_care_quality_assessment(&pet);
+        assert!(!assessment.get_care_quality_display().is_empty());
+
+        // Test that assessment is consistent with pet stats
+        let expected_score = (60 + 70 + 50 + 80 + 40) / 5;
+        assert_eq!(assessment.care_score, expected_score as u8);
+    }
+
+    #[test]
+    fn test_care_quality_assessment_display_formatting() {
+        let pet = create_test_pet_with_stats(75, 80, 70, 85, 90);
+        let assessment = CareQualityAssessment::assess(&pet);
+
+        // Test display formatting
+        let display = assessment.get_care_quality_display();
+        assert!(display.contains("Good") || display.contains("Excellent"));
+        assert!(display.contains(&format!("{}%", assessment.care_score)));
+
+        let summary = assessment.get_summary();
+        assert!(summary.contains("Care Quality:"));
+        assert!(summary.contains("Score:"));
+        assert!(summary.contains("improvement areas"));
+        assert!(summary.contains("recommendations"));
     }
 }
