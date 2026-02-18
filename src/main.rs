@@ -508,6 +508,12 @@ fn run_tui_mode(
                 // Add contextual feedback with visual indicators
                 display_manager.add_status_change_feedback(feedback_message.to_string(), is_positive);
 
+                // Task 31: Death Screen Integration
+                // Show death screen when pet transitions to Dead state
+                if new_state == pet::PetState::Dead {
+                    display_manager.show_death_screen(&save_data.pet, terminal.size().unwrap_or(ratatui::layout::Rect::new(0, 0, 80, 24)));
+                }
+
                 // Task 12: Add system feedback for significant pet recovery achievements
                 match (previous_state, new_state) {
                     (pet::PetState::Sick, pet::PetState::Happy) => {
@@ -560,6 +566,12 @@ fn run_tui_mode(
         // Check for early warnings about stats becoming critical within 2 hours
         if let Some(warning_message) = display_manager.check_and_create_warning_message(&save_data.pet) {
             display_manager.add_message(warning_message, Duration::from_secs(10));
+        }
+
+        // Task 31: Death Screen Integration
+        // Show death screen if pet is currently dead (handles cases where pet was loaded in dead state)
+        if save_data.pet.calculate_state() == pet::PetState::Dead && !display_manager.is_death_screen_visible() {
+            display_manager.show_death_screen(&save_data.pet, terminal.size().unwrap_or(ratatui::layout::Rect::new(0, 0, 80, 24)));
         }
 
         // Check if display needs updating based on pet state changes

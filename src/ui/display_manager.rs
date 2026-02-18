@@ -1048,7 +1048,6 @@ impl DisplayManager {
     /// # Arguments
     /// * `pet` - The dead pet to display death information for
     /// * `frame_size` - Current terminal frame size (for overlay updates)
-    #[allow(dead_code)]
     pub fn show_death_screen(&mut self, pet: &Pet, frame_size: Rect) {
         // Only show death screen if pet is actually dead
         if !DeathScreen::should_display(pet) {
