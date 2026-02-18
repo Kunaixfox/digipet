@@ -1,5 +1,0 @@
-C:\Users\josep\Desktop\digipet\target\debug\deps\task86_rendering_performance_optimization_qa-68d183aed898b59d.exe: tests\task86_rendering_performance_optimization_qa.rs
-
-C:\Users\josep\Desktop\digipet\target\debug\deps\task86_rendering_performance_optimization_qa-68d183aed898b59d.d: tests\task86_rendering_performance_optimization_qa.rs
-
-tests\task86_rendering_performance_optimization_qa.rs:

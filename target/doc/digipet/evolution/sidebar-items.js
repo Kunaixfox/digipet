@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"enum":["CareQuality","EvolutionResult","EvolutionStage"],"fn":["assess_care_quality","auto_evolve_pet","award_evolution_points","calculate_evolution_points","can_evolve","evolve_pet"],"struct":["EvolutionRequirements"]};

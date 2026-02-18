@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"mod":["action_menu","layout","pet_display","sprite_renderer","stat_bars","stats_panel","status_area"]};

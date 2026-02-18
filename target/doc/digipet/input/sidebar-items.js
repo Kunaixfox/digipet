@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"enum":["InputAction"],"fn":["get_action_number","is_action_key","is_navigation_key","is_quit_key","process_key_input"]};

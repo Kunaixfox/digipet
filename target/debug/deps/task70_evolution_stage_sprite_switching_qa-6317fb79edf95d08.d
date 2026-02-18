@@ -1,5 +1,0 @@
-C:\Users\josep\Desktop\digipet\target\debug\deps\task70_evolution_stage_sprite_switching_qa-6317fb79edf95d08.exe: tests\task70_evolution_stage_sprite_switching_qa.rs
-
-C:\Users\josep\Desktop\digipet\target\debug\deps\task70_evolution_stage_sprite_switching_qa-6317fb79edf95d08.d: tests\task70_evolution_stage_sprite_switching_qa.rs
-
-tests\task70_evolution_stage_sprite_switching_qa.rs:
