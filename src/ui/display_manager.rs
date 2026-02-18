@@ -15,7 +15,7 @@
 /// - Cached sprite content to avoid repeated string operations
 /// - Adaptive refresh rates based on activity level
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, Borders, Paragraph},
@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -53,6 +53,10 @@ pub struct DisplayManager {
     adaptive_refresh: AdaptiveRefresh,
     /// Performance statistics for monitoring
     performance_stats: PerformanceStats,
+    /// Current UI layout configuration for dynamic responsive layouts
+    ui_layout: UiLayout,
+    /// Layout configuration settings for customizing UI behavior
+    layout_config: LayoutConfig,
 }
 
 /// Snapshot of pet state for change detection
@@ -198,6 +202,10 @@ impl DisplayManager {
     /// on the first update call.
     pub fn new() -> Self {
         let now = Instant::now();
+        let default_layout_config = LayoutConfig::default();
+        // Initialize with a default terminal size - this will be updated on first render
+        let initial_ui_layout = UiLayout::new(ratatui::layout::Rect::new(0, 0, 80, 24));
+
         Self {
             last_pet_snapshot: None,
             last_refresh: now,
@@ -220,6 +228,8 @@ impl DisplayManager {
                 max_interval: Duration::from_millis(1000), // Higher maximum for idle state
             },
             performance_stats: PerformanceStats::default(),
+            ui_layout: initial_ui_layout,
+            layout_config: default_layout_config,
         }
     }
 
@@ -230,6 +240,10 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn with_refresh_interval(refresh_interval: Duration) -> Self {
         let now = Instant::now();
+        let default_layout_config = LayoutConfig::default();
+        // Initialize with a default terminal size - this will be updated on first render
+        let initial_ui_layout = UiLayout::new(ratatui::layout::Rect::new(0, 0, 80, 24));
+
         Self {
             last_pet_snapshot: None,
             last_refresh: now,
@@ -254,6 +268,8 @@ impl DisplayManager {
                 max_interval: refresh_interval * 5,
             },
             performance_stats: PerformanceStats::default(),
+            ui_layout: initial_ui_layout,
+            layout_config: default_layout_config,
         }
     }
 
@@ -264,6 +280,10 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn with_timed_refresh_interval(timed_refresh_interval: Duration) -> Self {
         let now = Instant::now();
+        let default_layout_config = LayoutConfig::default();
+        // Initialize with a default terminal size - this will be updated on first render
+        let initial_ui_layout = UiLayout::new(ratatui::layout::Rect::new(0, 0, 80, 24));
+
         Self {
             last_pet_snapshot: None,
             last_refresh: now,
@@ -286,6 +306,8 @@ impl DisplayManager {
                 max_interval: Duration::from_millis(500),
             },
             performance_stats: PerformanceStats::default(),
+            ui_layout: initial_ui_layout,
+            layout_config: default_layout_config,
         }
     }
 
@@ -591,29 +613,23 @@ impl DisplayManager {
     pub fn render_display(&mut self, frame: &mut Frame, save_data: &SaveData) {
         let render_start = Instant::now();
 
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .margin(1)
-            .constraints([
-                Constraint::Length(3), // Title
-                Constraint::Length(8), // Pet display area
-                Constraint::Min(6),    // Stats area (expandable)
-                Constraint::Length(5), // Actions area
-                Constraint::Length(3), // Status message area
-            ])
-            .split(frame.size());
+        // Check if layout needs updating for current frame size
+        if self.needs_layout_update(frame.size()) {
+            self.handle_resize(frame.size());
+        }
 
         // Always render all components — ratatui clears the buffer each frame
         // and diffs internally, so skipping components makes them disappear.
-        self.render_title(frame, chunks[0]);
-        self.render_pet_display_optimized(frame, chunks[1], save_data);
-        self.render_stats(frame, chunks[2], &save_data.pet);
-        self.render_actions(frame, chunks[3]);
+        let title_area = UiLayout::get_title_area(frame.size());
+        self.render_title(frame, title_area);
+        self.render_pet_display_optimized(frame, self.ui_layout.pet_display, save_data);
+        self.render_stats(frame, self.ui_layout.stats_area, &save_data.pet);
+        self.render_actions(frame, self.ui_layout.actions_area);
 
         if let Some(message) = &self.current_message {
-            self.render_status_message(frame, chunks[4], message);
+            self.render_status_message(frame, self.ui_layout.messages_area, message);
         } else {
-            self.render_help(frame, chunks[4]);
+            self.render_help(frame, self.ui_layout.messages_area);
         }
 
         // Clear dirty flags after rendering
@@ -821,6 +837,76 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn get_activity_level(&self) -> &ActivityLevel {
         &self.adaptive_refresh.activity_level
+    }
+
+    /// Handle terminal resize by updating the UI layout for the new size
+    ///
+    /// This method should be called when the terminal size changes to ensure
+    /// the layout adapts properly to the new dimensions.
+    ///
+    /// # Arguments
+    /// * `new_frame_size` - The new terminal frame size after resize
+    pub fn handle_resize(&mut self, new_frame_size: Rect) {
+        // Update the UI layout for the new size
+        self.ui_layout.update_for_resize(new_frame_size);
+        // Force a full redraw after resize
+        self.force_refresh();
+    }
+
+    /// Handle terminal resize with custom layout configuration
+    ///
+    /// This method allows for more fine-grained control over how the layout
+    /// adapts to resize events by using a custom configuration.
+    ///
+    /// # Arguments
+    /// * `new_frame_size` - The new terminal frame size after resize
+    /// * `custom_config` - Custom layout configuration to use for the new size
+    #[allow(dead_code)]
+    pub fn handle_resize_with_config(&mut self, new_frame_size: Rect, custom_config: &LayoutConfig) {
+        // Update layout configuration
+        self.layout_config = custom_config.clone();
+        // Update the UI layout with the new size and config
+        self.ui_layout.update_for_resize_with_config(new_frame_size, custom_config);
+        // Force a full redraw after resize
+        self.force_refresh();
+    }
+
+    /// Check if the current layout needs updating for the given frame size
+    ///
+    /// Returns true if the layout areas don't properly fit within the frame,
+    /// indicating that a resize update is needed.
+    ///
+    /// # Arguments
+    /// * `current_frame_size` - The current frame size to check against
+    pub fn needs_layout_update(&self, current_frame_size: Rect) -> bool {
+        self.ui_layout.needs_resize_update(current_frame_size)
+    }
+
+    /// Get a reference to the current UI layout
+    #[allow(dead_code)]
+    pub fn get_ui_layout(&self) -> &UiLayout {
+        &self.ui_layout
+    }
+
+    /// Get a reference to the current layout configuration
+    #[allow(dead_code)]
+    pub fn get_layout_config(&self) -> &LayoutConfig {
+        &self.layout_config
+    }
+
+    /// Update the layout configuration and refresh the UI layout
+    ///
+    /// This allows runtime changes to layout behavior without requiring
+    /// a terminal resize event.
+    ///
+    /// # Arguments
+    /// * `new_config` - The new layout configuration to apply
+    /// * `current_frame_size` - The current frame size to apply the config to
+    #[allow(dead_code)]
+    pub fn update_layout_config(&mut self, new_config: LayoutConfig, current_frame_size: Rect) {
+        self.layout_config = new_config.clone();
+        self.ui_layout = UiLayout::with_config(current_frame_size, &new_config);
+        self.force_refresh();
     }
 }
 
