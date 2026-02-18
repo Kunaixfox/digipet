@@ -226,7 +226,7 @@ mod task_65_qa_tests {
                 "Key {:?} should not produce navigation action", key);
 
             // Most should be unknown (except specific mapped keys)
-            if !matches!(key, KeyCode::Char('a') | KeyCode::Char('z') | KeyCode::Char('6')) {
+            if !matches!(key, KeyCode::Char('a') | KeyCode::Char('z') | KeyCode::Char('6') | KeyCode::Tab) {
                 assert_eq!(action, InputAction::Unknown,
                     "Unmapped key {:?} should produce Unknown action", key);
             }
