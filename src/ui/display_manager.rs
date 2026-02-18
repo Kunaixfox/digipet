@@ -1896,7 +1896,6 @@ impl DisplayManager {
     /// # Arguments
     /// * `message` - The status change message
     /// * `is_positive` - Whether this is a positive or negative change
-    #[allow(dead_code)]
     pub fn add_status_change_feedback(&mut self, message: String, is_positive: bool) {
         self.feedback_manager.add_status_change(message, is_positive);
         self.needs_refresh = true; // Force refresh to show feedback

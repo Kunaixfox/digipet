@@ -470,11 +470,44 @@ fn run_tui_mode(
         // Update pet stats periodically
         let now = std::time::Instant::now();
         if now.duration_since(last_pet_update) >= pet_update_interval {
+            // Track previous state for state change detection (Task 10)
+            let previous_state = save_data.pet_state;
+
             // Update pet with 5 seconds elapsed (convert to hours)
             save_data.pet.update(5.0 / 3600.0);
-            save_data.pet_state = save_data.pet.calculate_state();
+            let new_state = save_data.pet.calculate_state();
+            save_data.pet_state = new_state;
             save_data.update_timestamp();
             last_pet_update = now;
+
+            // Task 10: Pet State Change Feedback Integration
+            // Check for state transitions and trigger contextual feedback
+            if previous_state != new_state {
+                let (feedback_message, is_positive) = match (previous_state, new_state) {
+                    (pet::PetState::Happy, pet::PetState::Sad) =>
+                        ("Your pet is feeling sad. Try playing or feeding to cheer them up!", false),
+                    (pet::PetState::Happy, pet::PetState::Sick) =>
+                        ("Your pet is getting sick! Check their health and clean their environment.", false),
+                    (pet::PetState::Sad, pet::PetState::Happy) =>
+                        ("Great! Your pet is happy again thanks to your care!", true),
+                    (pet::PetState::Sick, pet::PetState::Happy) =>
+                        ("Wonderful! Your pet has recovered and is healthy again!", true),
+                    (pet::PetState::Sad, pet::PetState::Sick) =>
+                        ("Your pet's condition is worsening. They need immediate attention!", false),
+                    (pet::PetState::Sick, pet::PetState::Sad) =>
+                        ("Your pet is recovering but still feels sad. Keep caring for them!", false),
+                    (_, pet::PetState::Dead) =>
+                        ("💀 Your pet has died due to neglect. Please take better care next time.", false),
+                    (_, pet::PetState::Sleeping) =>
+                        ("😴 Your pet is sleeping to recover energy. Let them rest!", true),
+                    (pet::PetState::Sleeping, _) =>
+                        ("Your pet has woken up feeling refreshed!", true),
+                    _ => ("Your pet's condition has changed.", false),
+                };
+
+                // Add contextual feedback with visual indicators
+                display_manager.add_status_change_feedback(feedback_message.to_string(), is_positive);
+            }
         }
 
         // Check if display needs updating based on pet state changes
