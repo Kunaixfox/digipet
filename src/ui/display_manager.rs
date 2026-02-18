@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -62,6 +62,14 @@ pub struct DisplayManager {
     current_layout_mode: LayoutMode,
     /// Managed overlay configurations for popups and modals
     overlay_manager: OverlayManager,
+    /// Action menu component instance
+    action_menu: Option<ActionMenu>,
+    /// Statistics panel component instance
+    stats_panel: Option<StatsPanel>,
+    /// Pet display component instance
+    pet_display: Option<PetDisplay>,
+    /// Status area component instance
+    status_area: Option<StatusArea>,
 }
 
 /// Snapshot of pet state for change detection
@@ -331,6 +339,10 @@ impl DisplayManager {
             layout_config: default_layout_config,
             current_layout_mode: LayoutMode::Standard, // Default to standard mode
             overlay_manager: OverlayManager::default(),
+            action_menu: None,
+            stats_panel: None,
+            pet_display: None,
+            status_area: None,
         }
     }
 
@@ -373,6 +385,10 @@ impl DisplayManager {
             layout_config: default_layout_config,
             current_layout_mode: LayoutMode::Standard, // Default to standard mode
             overlay_manager: OverlayManager::default(),
+            action_menu: None,
+            stats_panel: None,
+            pet_display: None,
+            status_area: None,
         }
     }
 
@@ -413,6 +429,10 @@ impl DisplayManager {
             layout_config: default_layout_config,
             current_layout_mode: LayoutMode::Standard, // Default to standard mode
             overlay_manager: OverlayManager::default(),
+            action_menu: None,
+            stats_panel: None,
+            pet_display: None,
+            status_area: None,
         }
     }
 
@@ -732,6 +752,10 @@ impl DisplayManager {
 
         // Always render all components — ratatui clears the buffer each frame
         // and diffs internally, so skipping components makes them disappear.
+
+        // Ensure components are initialized with current layout areas
+        self.update_components_for_layout();
+
         self.render_title(frame, self.ui_layout.title_area);
         self.render_pet_display_responsive(frame, self.ui_layout.pet_display, save_data, &render_config);
         self.render_stats_responsive(frame, self.ui_layout.stats_area, &save_data.pet, &render_config);
@@ -920,158 +944,103 @@ impl DisplayManager {
         }
     }
 
-    /// Render the pet display area with responsive layout support
+    /// Render the pet display area with responsive layout support using PetDisplay component
     fn render_pet_display_responsive(&mut self, frame: &mut Frame, area: Rect, save_data: &SaveData, render_config: &RenderConfig) {
         let pet = &save_data.pet;
-        let state = save_data.pet_state;
+        let _state = save_data.pet_state;
 
-        // Get cached sprite content (avoids repeated string operations)
-        let sprite_lines = self.get_cached_sprite(pet);
-
-        // Create display content with responsive formatting
-        let mut content_lines = vec![
-            Line::from(vec![
-                Span::raw("Status: "),
-                Span::styled(
-                    format!("{:?}", state),
-                    Style::default().fg(self.get_state_color(&state))
-                ),
-            ]),
-        ];
-
-        // Show evolution stage info based on layout mode
-        match render_config.pet_sprite_size {
-            PetSpriteSize::Large => {
-                content_lines.push(Line::from(vec![
-                    Span::raw("Stage: "),
-                    Span::styled(
-                        format!("{:?}", pet.evolution_stage),
-                        Style::default().fg(Color::Magenta)
-                    ),
-                ]));
-                content_lines.push(Line::from(vec![
-                    Span::raw("Points: "),
-                    Span::styled(
-                        format!("{}", pet.evolution_points),
-                        Style::default().fg(Color::Cyan)
-                    ),
-                ]));
-            },
-            PetSpriteSize::Medium => {
-                content_lines.push(Line::from(vec![
-                    Span::raw("Stage: "),
-                    Span::styled(
-                        format!("{:?}", pet.evolution_stage),
-                        Style::default().fg(Color::Magenta)
-                    ),
-                ]));
-            },
-            PetSpriteSize::Small => {
-                // Compact mode - just show stage briefly
-                content_lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("{:?}", pet.evolution_stage),
-                        Style::default().fg(Color::Magenta)
-                    ),
-                ]));
-            },
-        }
-
-        content_lines.push(Line::from("")); // Empty line before sprite
-
-        // Add sprite lines (possibly truncated for smaller modes)
-        let sprite_limit = match render_config.pet_sprite_size {
-            PetSpriteSize::Large => sprite_lines.len(),
-            PetSpriteSize::Medium => sprite_lines.len().min(6),
-            PetSpriteSize::Small => sprite_lines.len().min(4),
-        };
-
-        for sprite_line in sprite_lines.iter().take(sprite_limit) {
-            content_lines.push(Line::from(Span::styled(
-                sprite_line.clone(),
-                Style::default().fg(Color::Green)
-            )));
-        }
-
-        let pet_display = Paragraph::new(Text::from(content_lines))
-            .block(Block::default().borders(Borders::ALL).title("Pet"))
-            .alignment(Alignment::Center);
-
-        frame.render_widget(pet_display, area);
-    }
-
-    /// Render the stats area with responsive layout support
-    fn render_stats_responsive(&self, frame: &mut Frame, area: Rect, pet: &Pet, render_config: &RenderConfig) {
-        let mut stat_bars = StatBars::new(area)
-            .with_title("Pet Stats")
-            .with_values(render_config.show_detailed_stats);
-
-        stat_bars.render(frame, pet);
-    }
-
-    /// Render the actions menu with responsive layout support
-    fn render_actions_responsive(&self, frame: &mut Frame, area: Rect, render_config: &RenderConfig) {
-        let actions_text = if render_config.show_extended_actions {
-            vec![
-                Line::from("Available Actions:"),
-                Line::from("1. Feed   2. Play   3. Train   4. Clean   5. Sleep"),
-                Line::from(""),
-                Line::from(Span::styled("Press number key to perform action", Style::default().fg(Color::Gray))),
-            ]
+        if let Some(ref mut pet_display) = self.pet_display {
+            // Ensure the pet display has the correct area
+            pet_display.update_area(area);
+            // Use detailed status rendering for larger sprite sizes
+            let show_detailed = matches!(render_config.pet_sprite_size, PetSpriteSize::Large | PetSpriteSize::Medium);
+            pet_display.render_with_status(frame, pet, show_detailed);
         } else {
-            vec![
-                Line::from("Actions:"),
-                Line::from("1.Feed 2.Play 3.Train 4.Clean 5.Sleep"),
-            ]
-        };
-
-        let actions = Paragraph::new(Text::from(actions_text))
-            .style(Style::default().fg(Color::White))
-            .block(Block::default().borders(Borders::ALL).title("Actions"));
-
-        frame.render_widget(actions, area);
+            // Fallback to creating a new PetDisplay if none exists
+            let new_pet_display = PetDisplay::new(area).with_title("Pet");
+            let show_detailed = matches!(render_config.pet_sprite_size, PetSpriteSize::Large | PetSpriteSize::Medium);
+            new_pet_display.render_with_status(frame, pet, show_detailed);
+            self.pet_display = Some(new_pet_display);
+        }
     }
 
-    /// Render a status message with responsive layout support
-    fn render_status_message_responsive(&self, frame: &mut Frame, area: Rect, message: &StatusMessage, render_config: &RenderConfig) {
-        let color = if message.is_error {
-            Color::Red
-        } else {
-            match message.message_type {
-                MessageType::ActionResult => Color::Green,
-                MessageType::Notification => Color::Cyan,
-                MessageType::System => Color::Yellow,
+    /// Render the stats area with responsive layout support using StatsPanel component
+    fn render_stats_responsive(&mut self, frame: &mut Frame, area: Rect, pet: &Pet, render_config: &RenderConfig) {
+        if let Some(ref mut stats_panel) = self.stats_panel {
+            // Ensure the stats panel has the correct area
+            stats_panel.update_area(area);
+            // Configure panel based on render config
+            if render_config.show_detailed_stats {
+                let stats_panel_with_progress = StatsPanel::new(area)
+                    .with_title("Pet Stats")
+                    .with_progress_bars();
+                stats_panel_with_progress.render(frame, pet);
+            } else {
+                stats_panel.render(frame, pet);
             }
-        };
-
-        let content = if render_config.use_compact_messages && message.content.len() > 30 {
-            format!("{}...", &message.content[..27])
         } else {
-            message.content.clone()
-        };
-
-        let status = Paragraph::new(content)
-            .style(Style::default().fg(color))
-            .block(Block::default().borders(Borders::ALL).title("Status"))
-            .alignment(Alignment::Center);
-
-        frame.render_widget(status, area);
+            // Fallback to creating a new StatsPanel if none exists
+            let new_stats_panel = StatsPanel::new(area).with_title("Pet Stats");
+            new_stats_panel.render(frame, pet);
+            self.stats_panel = Some(new_stats_panel);
+        }
     }
 
-    /// Render help text with responsive layout support
-    fn render_help_responsive(&self, frame: &mut Frame, area: Rect, render_config: &RenderConfig) {
+    /// Render the actions menu with responsive layout support using ActionMenu component
+    fn render_actions_responsive(&mut self, frame: &mut Frame, area: Rect, _render_config: &RenderConfig) {
+        if let Some(ref mut action_menu) = self.action_menu {
+            // Ensure the action menu has the correct area
+            action_menu.update_area(area);
+            // Render using the ActionMenu component
+            action_menu.render(frame);
+        } else {
+            // Fallback to creating a new ActionMenu if none exists
+            let mut new_action_menu = ActionMenu::new(area).with_title("Actions");
+            new_action_menu.render(frame);
+            self.action_menu = Some(new_action_menu);
+        }
+    }
+
+    /// Render a status message with responsive layout support using StatusArea component
+    fn render_status_message_responsive(&mut self, frame: &mut Frame, area: Rect, message: &StatusMessage, _render_config: &RenderConfig) {
+        if let Some(ref mut status_area) = self.status_area {
+            // Ensure the status area has the correct area
+            status_area.set_area(area);
+            // Clear existing messages and add the current one
+            status_area.clear_messages();
+            status_area.add_message(message.clone());
+            status_area.render(frame);
+        } else {
+            // Fallback to creating a new StatusArea if none exists
+            let mut new_status_area = StatusArea::new(area, true, "Status".to_string());
+            new_status_area.add_message(message.clone());
+            new_status_area.render(frame);
+            self.status_area = Some(new_status_area);
+        }
+    }
+
+    /// Render help text with responsive layout support using StatusArea component
+    fn render_help_responsive(&mut self, frame: &mut Frame, area: Rect, render_config: &RenderConfig) {
         let help_text = if render_config.use_compact_messages {
             "q/ESC quit • 1-5 actions"
         } else {
             "Press 'q' or ESC to quit • Numbers 1-5 for actions"
         };
 
-        let help = Paragraph::new(help_text)
-            .style(Style::default().fg(Color::Gray))
-            .block(Block::default().borders(Borders::ALL).title("Help"))
-            .alignment(Alignment::Center);
-
-        frame.render_widget(help, area);
+        if let Some(ref mut status_area) = self.status_area {
+            // Ensure the status area has the correct area
+            status_area.set_area(area);
+            // Clear existing messages and add help text
+            status_area.clear_messages();
+            status_area.add_system_message(help_text.to_string(), false);
+            status_area.render(frame);
+        } else {
+            // Fallback to creating a new StatusArea if none exists
+            let mut new_status_area = StatusArea::new(area, true, "Help".to_string());
+            new_status_area.add_system_message(help_text.to_string(), false);
+            new_status_area.render(frame);
+            self.status_area = Some(new_status_area);
+        }
     }
 
     /// Get statistics about display updates (for debugging/testing)
@@ -1121,8 +1090,48 @@ impl DisplayManager {
         self.ui_layout.update_for_resize(new_frame_size);
         // Update overlay positions for the new frame size
         self.update_overlay_positions(new_frame_size);
+        // Update UI components with new layout-provided areas
+        self.update_components_for_layout();
         // Force a full redraw after resize
         self.force_refresh();
+    }
+
+    /// Initialize and update UI components with layout-provided areas
+    ///
+    /// This method creates or updates component instances to use the areas
+    /// provided by the current layout instead of calculating positions independently.
+    fn update_components_for_layout(&mut self) {
+        // Initialize/update ActionMenu with layout-provided actions area
+        if let Some(ref mut action_menu) = self.action_menu {
+            action_menu.update_area(self.ui_layout.actions_area);
+        } else {
+            self.action_menu = Some(ActionMenu::new(self.ui_layout.actions_area));
+        }
+
+        // Initialize/update StatsPanel with layout-provided stats area
+        if let Some(ref mut stats_panel) = self.stats_panel {
+            stats_panel.update_area(self.ui_layout.stats_area);
+        } else {
+            self.stats_panel = Some(StatsPanel::new(self.ui_layout.stats_area));
+        }
+
+        // Initialize/update PetDisplay with layout-provided pet display area
+        if let Some(ref mut pet_display) = self.pet_display {
+            pet_display.update_area(self.ui_layout.pet_display);
+        } else {
+            self.pet_display = Some(PetDisplay::new(self.ui_layout.pet_display));
+        }
+
+        // Initialize/update StatusArea with layout-provided messages area
+        if let Some(ref mut status_area) = self.status_area {
+            status_area.set_area(self.ui_layout.messages_area);
+        } else {
+            self.status_area = Some(StatusArea::new(
+                self.ui_layout.messages_area,
+                true,
+                "Status".to_string(),
+            ));
+        }
     }
 
     /// Handle terminal resize with custom layout configuration
