@@ -1297,53 +1297,26 @@ impl DisplayManager {
         // Get rendering configuration for current layout mode
         let render_config = self.get_render_config();
 
-        // Always render all components — ratatui clears the buffer each frame
-        // and diffs internally, so skipping components makes them disappear.
-
         // Ensure components are initialized with current layout areas
         self.update_components_for_layout();
 
-        self.render_title(frame, self.ui_layout.title_area);
-        self.render_pet_display_responsive(frame, self.ui_layout.pet_display, save_data, &render_config);
-        self.render_stats_responsive(frame, self.ui_layout.stats_area, &save_data.pet, &render_config);
-        self.render_actions_responsive(frame, self.ui_layout.actions_area, &render_config, &save_data.pet);
+        // Determine pet state for conditional rendering
+        let pet_state = save_data.pet.calculate_state();
 
-        if let Some(message) = &self.current_message {
-            let message_clone = message.clone();
-            self.render_status_message_responsive(frame, self.ui_layout.messages_area, &message_clone, &render_config);
-        } else {
-            self.render_help_responsive(frame, self.ui_layout.messages_area, &render_config);
-        }
-
-        // Render error overlay if there are errors to display
-        // This should be rendered after main UI components but before other overlays
-        self.update_error_display(); // Update error display state first
-        if self.should_render_error_display() {
-            if let Some(ref error_display) = self.error_display {
-                error_display.render(frame);
+        // Conditional rendering based on pet state
+        match pet_state {
+            PetState::Dead => {
+                // Death state: Only render death screen overlay, skip normal UI
+                self.render_death_state(frame, save_data);
+            },
+            _ => {
+                // Normal and Sleep states: Render normal UI with conditional pet display
+                self.render_normal_state(frame, save_data, &render_config);
             }
         }
 
-        // Render evolution popup as overlay if visible
-        // This must be rendered AFTER all other components to appear on top
-        self.update_evolution_popup(); // Update popup state first
-        if self.is_evolution_popup_visible() {
-            if let Some(ref popup) = self.evolution_popup {
-                popup.render(frame);
-            }
-        }
-
-        // Render death screen as full-screen overlay if visible
-        // This must be rendered LAST to appear above all other components (highest z-order)
-        if self.is_death_screen_visible() {
-            if let Some(ref mut death_screen) = self.death_screen {
-                death_screen.render(frame);
-            }
-        }
-
-        // Render feedback overlay as the topmost visible element (except death screen)
-        // This provides immediate visual feedback without interfering with main UI
-        self.render_feedback_overlay(frame);
+        // Always render overlays that can appear in any state
+        self.render_common_overlays(frame);
 
         // Clear dirty flags after rendering
         self.clear_dirty_flags();
@@ -1351,6 +1324,67 @@ impl DisplayManager {
         // Update performance statistics
         let render_time = render_start.elapsed();
         self.update_render_timing(render_time);
+    }
+
+    /// Render the display for death state (death screen only)
+    ///
+    /// When the pet is dead, only the death screen should be displayed,
+    /// skipping all normal UI components for a clean death experience.
+    fn render_death_state(&mut self, frame: &mut Frame, _save_data: &SaveData) {
+        // Render death screen as full-screen overlay
+        // This takes precedence over all other UI elements when pet is dead
+        if self.is_death_screen_visible() {
+            if let Some(ref mut death_screen) = self.death_screen {
+                death_screen.render(frame);
+            }
+        }
+    }
+
+    /// Render the display for normal state (including sleep)
+    ///
+    /// Renders all standard UI components with conditional pet display based on sleep state.
+    /// This handles both normal awake state and sleeping state.
+    fn render_normal_state(&mut self, frame: &mut Frame, save_data: &SaveData, render_config: &RenderConfig) {
+        // Render all normal UI components
+        self.render_title(frame, self.ui_layout.title_area);
+        self.render_pet_display_responsive(frame, self.ui_layout.pet_display, save_data, render_config);
+        self.render_stats_responsive(frame, self.ui_layout.stats_area, &save_data.pet, render_config);
+        self.render_actions_responsive(frame, self.ui_layout.actions_area, render_config, &save_data.pet);
+
+        // Render status messages or help text
+        if let Some(message) = &self.current_message {
+            let message_clone = message.clone();
+            self.render_status_message_responsive(frame, self.ui_layout.messages_area, &message_clone, render_config);
+        } else {
+            self.render_help_responsive(frame, self.ui_layout.messages_area, render_config);
+        }
+
+        // Render evolution popup as overlay if visible (only for living pets)
+        self.update_evolution_popup();
+        if self.is_evolution_popup_visible() {
+            if let Some(ref popup) = self.evolution_popup {
+                popup.render(frame);
+            }
+        }
+    }
+
+    /// Render common overlays that can appear in any state
+    ///
+    /// These overlays provide system-level feedback and error handling
+    /// that should be visible regardless of pet state.
+    fn render_common_overlays(&mut self, frame: &mut Frame) {
+        // Render error overlay if there are errors to display
+        // This should be rendered after main UI components but before other overlays
+        self.update_error_display();
+        if self.should_render_error_display() {
+            if let Some(ref error_display) = self.error_display {
+                error_display.render(frame);
+            }
+        }
+
+        // Render feedback overlay as the topmost visible element
+        // This provides immediate visual feedback without interfering with main UI
+        self.render_feedback_overlay(frame);
     }
 
     /// Render the title area
