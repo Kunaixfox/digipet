@@ -89,7 +89,7 @@ fn main() {
                         match attempt_console_mode_fallback(&mut system_error_handler) {
                             Ok(()) => {
                                 println!("Successfully switched to console mode as fallback.");
-                                return; // Exit main after successful console mode
+                                // Exit main after successful console mode
                             }
                             Err(fallback_error) => {
                                 println!("Console mode fallback also failed: {}", fallback_error);
@@ -781,9 +781,9 @@ fn setup_signal_handler_with_error_handling() -> RecoveryResult {
             }
         }
 
-        return RecoveryResult::Success {
+        RecoveryResult::Success {
             message: "Windows console control handler registered successfully".to_string(),
-        };
+        }
     }
 
     // Fallback: if no platform-specific handler is available
