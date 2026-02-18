@@ -263,8 +263,10 @@ pub struct StatTrends {
     /// Change in cleanliness over the time period
     pub cleanliness_change: i16,
     /// Duration over which trends were calculated
+    #[allow(dead_code)]
     pub duration: Duration,
     /// Number of samples used in trend calculation
+    #[allow(dead_code)]
     pub sample_count: usize,
 }
 
