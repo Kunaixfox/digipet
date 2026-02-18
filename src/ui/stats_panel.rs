@@ -87,6 +87,7 @@ impl StatsPanel {
     /// # Arguments
     /// * `frame` - The ratatui frame to render to
     /// * `pet` - The pet whose statistics to display
+    #[allow(dead_code)]
     pub fn render(&self, frame: &mut Frame, pet: &Pet) {
         // Calculate the rendering area (account for borders if enabled)
         let render_area = if self.show_borders {
@@ -107,6 +108,38 @@ impl StatsPanel {
             self.render_progress_bars(frame, pet, render_area);
         } else {
             self.render_text_stats(frame, pet, render_area);
+        }
+    }
+
+    /// Render the statistics panel with trend information
+    ///
+    /// This enhanced version displays current stats along with trend indicators
+    /// based on historical stat changes.
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    /// * `trends` - Stat trends over time for analysis
+    pub fn render_with_trends(&self, frame: &mut Frame, pet: &Pet, trends: Option<&crate::ui::display_manager::StatTrends>) {
+        // Calculate the rendering area (account for borders if enabled)
+        let render_area = if self.show_borders {
+            // Create bordered block and get inner area
+            let block = Block::default()
+                .borders(Borders::ALL)
+                .title(self.title.as_str())
+                .style(Style::default().fg(Color::Cyan));
+
+            let inner_area = block.inner(self.area);
+            frame.render_widget(block, self.area);
+            inner_area
+        } else {
+            self.area
+        };
+
+        if self.use_progress_bars {
+            self.render_progress_bars(frame, pet, render_area);
+        } else {
+            self.render_text_stats_with_trends(frame, pet, trends, render_area);
         }
     }
 
@@ -245,6 +278,150 @@ impl StatsPanel {
         ]));
 
         Text::from(lines)
+    }
+
+    /// Render statistics as text with trend indicators
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    /// * `trends` - Optional trend data for displaying changes
+    /// * `area` - The area to render within
+    fn render_text_stats_with_trends(&self, frame: &mut Frame, pet: &Pet, trends: Option<&crate::ui::display_manager::StatTrends>, area: Rect) {
+        let stats_text = self.format_stats_text_with_trends(pet, trends);
+
+        let stats_paragraph = Paragraph::new(stats_text)
+            .style(Style::default().fg(Color::White))
+            .alignment(Alignment::Left);
+
+        frame.render_widget(stats_paragraph, area);
+    }
+
+    /// Format pet statistics as text with trend indicators
+    ///
+    /// # Arguments
+    /// * `pet` - The pet whose statistics to format
+    /// * `trends` - Optional trend data for displaying changes
+    ///
+    /// # Returns
+    /// A Text object with formatted statistics including trend indicators
+    pub fn format_stats_text_with_trends<'a>(&self, pet: &Pet, trends: Option<&crate::ui::display_manager::StatTrends>) -> Text<'a> {
+        let mut lines = Vec::new();
+
+        // Health stat with color coding and trend
+        let health_color = if pet.health == 0 {
+            Color::Red
+        } else if pet.health < 30 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+
+        let health_trend = trends.map(|t| self.format_trend_indicator(t.health_change)).unwrap_or_default();
+        lines.push(Line::from(vec![
+            Span::styled("Health: ", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.health), Style::default().fg(health_color).add_modifier(Modifier::BOLD)),
+            Span::styled(health_trend, Style::default().fg(self.get_trend_color(trends.map(|t| t.health_change).unwrap_or(0)))),
+        ]));
+
+        // Happiness stat with trend
+        let happiness_color = if pet.happiness < 20 {
+            Color::Red
+        } else if pet.happiness < 50 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+
+        let happiness_trend = trends.map(|t| self.format_trend_indicator(t.happiness_change)).unwrap_or_default();
+        lines.push(Line::from(vec![
+            Span::styled("Happiness: ", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.happiness), Style::default().fg(happiness_color).add_modifier(Modifier::BOLD)),
+            Span::styled(happiness_trend, Style::default().fg(self.get_trend_color(trends.map(|t| t.happiness_change).unwrap_or(0)))),
+        ]));
+
+        // Hunger stat with trend (lower is hungrier, so we invert the color logic)
+        let hunger_color = if pet.hunger < 20 {
+            Color::Red
+        } else if pet.hunger < 50 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+
+        let hunger_trend = trends.map(|t| self.format_trend_indicator(t.hunger_change)).unwrap_or_default();
+        lines.push(Line::from(vec![
+            Span::styled("Hunger: ", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.hunger), Style::default().fg(hunger_color).add_modifier(Modifier::BOLD)),
+            Span::styled(hunger_trend, Style::default().fg(self.get_trend_color(trends.map(|t| t.hunger_change).unwrap_or(0)))),
+        ]));
+
+        // Energy stat with trend
+        let energy_color = if pet.energy < 20 {
+            Color::Red
+        } else if pet.energy < 50 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+
+        let energy_trend = trends.map(|t| self.format_trend_indicator(t.energy_change)).unwrap_or_default();
+        lines.push(Line::from(vec![
+            Span::styled("Energy: ", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.energy), Style::default().fg(energy_color).add_modifier(Modifier::BOLD)),
+            Span::styled(energy_trend, Style::default().fg(self.get_trend_color(trends.map(|t| t.energy_change).unwrap_or(0)))),
+        ]));
+
+        // Cleanliness stat with trend
+        let cleanliness_color = if pet.cleanliness < 20 {
+            Color::Red
+        } else if pet.cleanliness < 50 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+
+        let cleanliness_trend = trends.map(|t| self.format_trend_indicator(t.cleanliness_change)).unwrap_or_default();
+        lines.push(Line::from(vec![
+            Span::styled("Cleanliness: ", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.cleanliness), Style::default().fg(cleanliness_color).add_modifier(Modifier::BOLD)),
+            Span::styled(cleanliness_trend, Style::default().fg(self.get_trend_color(trends.map(|t| t.cleanliness_change).unwrap_or(0)))),
+        ]));
+
+        Text::from(lines)
+    }
+
+    /// Format a trend indicator based on the change value
+    ///
+    /// # Arguments
+    /// * `change` - The stat change value (positive or negative)
+    ///
+    /// # Returns
+    /// A string representing the trend (arrows and magnitude)
+    fn format_trend_indicator(&self, change: i16) -> String {
+        match change {
+            c if c > 5 => format!(" ↑↑ +{}", c),
+            c if c > 0 => format!(" ↑ +{}", c),
+            0 => " →".to_string(),
+            c if c < -5 => format!(" ↓↓ {}", c),
+            c if c < 0 => format!(" ↓ {}", c),
+            _ => "".to_string(),
+        }
+    }
+
+    /// Get color for trend indicator based on change direction
+    ///
+    /// # Arguments
+    /// * `change` - The stat change value (positive or negative)
+    ///
+    /// # Returns
+    /// Color for the trend indicator
+    fn get_trend_color(&self, change: i16) -> Color {
+        match change {
+            c if c > 0 => Color::Green,
+            0 => Color::Gray,
+            _ => Color::Red,
+        }
     }
 
     /// Get all pet statistics as a formatted summary

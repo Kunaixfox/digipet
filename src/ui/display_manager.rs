@@ -26,7 +26,7 @@ use crate::save::SaveData;
 use crate::ui::{StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager};
 use crate::ui::error_display::ErrorMessage;
 use std::time::{Duration, Instant};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 /// Display manager for handling real-time UI updates with performance optimizations
 pub struct DisplayManager {
@@ -81,6 +81,8 @@ pub struct DisplayManager {
     error_display: Option<ErrorDisplay>,
     /// Feedback manager for handling visual feedback and overlays
     feedback_manager: FeedbackManager,
+    /// Stat tracker for recording stat changes over time
+    stat_tracker: StatTracker,
 }
 
 /// Snapshot of pet state for change detection
@@ -95,6 +97,181 @@ struct PetSnapshot {
     evolution_stage: crate::evolution::EvolutionStage,
     evolution_points: u32,
     is_sleeping: bool,
+}
+
+/// Historical snapshot for tracking stat changes over time
+#[derive(Clone, Debug, PartialEq)]
+pub struct StatSnapshot {
+    /// Timestamp when this snapshot was taken
+    pub timestamp: Instant,
+    /// Pet statistics at this point in time
+    pub health: u8,
+    pub happiness: u8,
+    pub hunger: u8,
+    pub energy: u8,
+    pub cleanliness: u8,
+    /// Pet state at this point in time
+    pub state: PetState,
+    /// Evolution stage at this point in time
+    pub evolution_stage: crate::evolution::EvolutionStage,
+    /// Evolution points at this point in time
+    pub evolution_points: u32,
+}
+
+/// Component for tracking pet stat changes over time with history
+pub struct StatTracker {
+    /// Historical snapshots of pet stats (newest first)
+    history: VecDeque<StatSnapshot>,
+    /// Maximum number of snapshots to keep
+    max_history: usize,
+    /// Minimum time between snapshots to avoid spam
+    min_snapshot_interval: Duration,
+    /// Last time a snapshot was taken
+    last_snapshot_time: Option<Instant>,
+}
+
+impl StatTracker {
+    /// Create a new stat tracker with default settings
+    pub fn new() -> Self {
+        Self {
+            history: VecDeque::new(),
+            max_history: 100, // Keep 100 historical snapshots
+            min_snapshot_interval: Duration::from_secs(5), // One snapshot every 5 seconds minimum
+            last_snapshot_time: None,
+        }
+    }
+
+    /// Create a new stat tracker with custom settings
+    #[allow(dead_code)]
+    pub fn with_config(max_history: usize, min_interval: Duration) -> Self {
+        Self {
+            history: VecDeque::new(),
+            max_history,
+            min_snapshot_interval: min_interval,
+            last_snapshot_time: None,
+        }
+    }
+
+    /// Record a new stat snapshot if enough time has passed
+    pub fn record_snapshot(&mut self, pet: &Pet) -> bool {
+        let now = Instant::now();
+
+        // Check if enough time has passed since last snapshot
+        if let Some(last_time) = self.last_snapshot_time {
+            if now.duration_since(last_time) < self.min_snapshot_interval {
+                return false;
+            }
+        }
+
+        let snapshot = StatSnapshot {
+            timestamp: now,
+            health: pet.health,
+            happiness: pet.happiness,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            cleanliness: pet.cleanliness,
+            state: pet.calculate_state(),
+            evolution_stage: pet.evolution_stage,
+            evolution_points: pet.evolution_points,
+        };
+
+        // Add to front of history
+        self.history.push_front(snapshot);
+
+        // Maintain maximum history size
+        while self.history.len() > self.max_history {
+            self.history.pop_back();
+        }
+
+        self.last_snapshot_time = Some(now);
+        true
+    }
+
+    /// Get the most recent snapshot
+    #[allow(dead_code)]
+    pub fn get_latest(&self) -> Option<&StatSnapshot> {
+        self.history.front()
+    }
+
+    /// Get all snapshots (newest first)
+    #[allow(dead_code)]
+    pub fn get_history(&self) -> &VecDeque<StatSnapshot> {
+        &self.history
+    }
+
+    /// Get snapshots within the last duration
+    pub fn get_recent_history(&self, duration: Duration) -> Vec<&StatSnapshot> {
+        let cutoff = Instant::now() - duration;
+        self.history
+            .iter()
+            .take_while(|snapshot| snapshot.timestamp > cutoff)
+            .collect()
+    }
+
+    /// Calculate stat trends over time
+    pub fn get_stat_trends(&self, duration: Duration) -> StatTrends {
+        let recent = self.get_recent_history(duration);
+
+        if recent.len() < 2 {
+            return StatTrends::default();
+        }
+
+        let oldest = recent.last().unwrap();
+        let newest = recent.first().unwrap();
+
+        StatTrends {
+            health_change: newest.health as i16 - oldest.health as i16,
+            happiness_change: newest.happiness as i16 - oldest.happiness as i16,
+            hunger_change: newest.hunger as i16 - oldest.hunger as i16,
+            energy_change: newest.energy as i16 - oldest.energy as i16,
+            cleanliness_change: newest.cleanliness as i16 - oldest.cleanliness as i16,
+            duration,
+            sample_count: recent.len(),
+        }
+    }
+
+    /// Clear all history
+    #[allow(dead_code)]
+    pub fn clear_history(&mut self) {
+        self.history.clear();
+        self.last_snapshot_time = None;
+    }
+
+    /// Get the number of snapshots in history
+    #[allow(dead_code)]
+    pub fn history_size(&self) -> usize {
+        self.history.len()
+    }
+
+    /// Check if we have enough data for trend analysis
+    pub fn has_trend_data(&self) -> bool {
+        self.history.len() >= 2
+    }
+}
+
+/// Represents statistical trends over time
+#[derive(Clone, Debug, Default)]
+pub struct StatTrends {
+    /// Change in health over the time period
+    pub health_change: i16,
+    /// Change in happiness over the time period
+    pub happiness_change: i16,
+    /// Change in hunger over the time period
+    pub hunger_change: i16,
+    /// Change in energy over the time period
+    pub energy_change: i16,
+    /// Change in cleanliness over the time period
+    pub cleanliness_change: i16,
+    /// Duration over which trends were calculated
+    pub duration: Duration,
+    /// Number of samples used in trend calculation
+    pub sample_count: usize,
+}
+
+impl Default for StatTracker {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Dirty flags to track which components need updating for performance
@@ -360,6 +537,7 @@ impl DisplayManager {
             action_cooldowns: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
+            stat_tracker: StatTracker::new(),
         }
     }
 
@@ -411,6 +589,7 @@ impl DisplayManager {
             action_cooldowns: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
+            stat_tracker: StatTracker::new(),
         }
     }
 
@@ -460,6 +639,7 @@ impl DisplayManager {
             action_cooldowns: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
+            stat_tracker: StatTracker::new(),
         }
     }
 
@@ -510,6 +690,11 @@ impl DisplayManager {
             None => (true, ComponentChanges::all()), // First update - everything changed
             Some(last) => self.detect_specific_changes(last, &current_snapshot),
         };
+
+        // Record stat changes for trend analysis if there are significant changes
+        if state_changed {
+            self.stat_tracker.record_snapshot(pet);
+        }
 
         // Update dirty flags based on specific changes
         if specific_changes.stats {
@@ -1313,6 +1498,13 @@ impl DisplayManager {
 
     /// Render the stats area with responsive layout support using StatsPanel component
     fn render_stats_responsive(&mut self, frame: &mut Frame, area: Rect, pet: &Pet, render_config: &RenderConfig) {
+        // Get trend data for the last 5 minutes
+        let trends = if self.stat_tracker.has_trend_data() {
+            Some(self.stat_tracker.get_stat_trends(Duration::from_secs(300))) // 5 minutes
+        } else {
+            None
+        };
+
         if let Some(ref mut stats_panel) = self.stats_panel {
             // Ensure the stats panel has the correct area
             stats_panel.update_area(area);
@@ -1321,14 +1513,14 @@ impl DisplayManager {
                 let stats_panel_with_progress = StatsPanel::new(area)
                     .with_title("Pet Stats")
                     .with_progress_bars();
-                stats_panel_with_progress.render(frame, pet);
+                stats_panel_with_progress.render_with_trends(frame, pet, trends.as_ref());
             } else {
-                stats_panel.render(frame, pet);
+                stats_panel.render_with_trends(frame, pet, trends.as_ref());
             }
         } else {
             // Fallback to creating a new StatsPanel if none exists
             let new_stats_panel = StatsPanel::new(area).with_title("Pet Stats");
-            new_stats_panel.render(frame, pet);
+            new_stats_panel.render_with_trends(frame, pet, trends.as_ref());
             self.stats_panel = Some(new_stats_panel);
         }
     }
@@ -1852,6 +2044,36 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn get_feedback_manager_mut(&mut self) -> &mut FeedbackManager {
         &mut self.feedback_manager
+    }
+
+    /// Get reference to the stat tracker for trend analysis
+    #[allow(dead_code)]
+    pub fn get_stat_tracker(&self) -> &StatTracker {
+        &self.stat_tracker
+    }
+
+    /// Get mutable reference to the stat tracker
+    #[allow(dead_code)]
+    pub fn get_stat_tracker_mut(&mut self) -> &mut StatTracker {
+        &mut self.stat_tracker
+    }
+
+    /// Get stat trends over the specified duration
+    #[allow(dead_code)]
+    pub fn get_stat_trends(&self, duration: Duration) -> StatTrends {
+        self.stat_tracker.get_stat_trends(duration)
+    }
+
+    /// Get recent stat history for the specified duration
+    #[allow(dead_code)]
+    pub fn get_recent_stat_history(&self, duration: Duration) -> Vec<&StatSnapshot> {
+        self.stat_tracker.get_recent_history(duration)
+    }
+
+    /// Check if there's enough data for trend analysis
+    #[allow(dead_code)]
+    pub fn has_trend_data(&self) -> bool {
+        self.stat_tracker.has_trend_data()
     }
 
     /// Add button press feedback to the feedback manager
