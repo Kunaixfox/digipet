@@ -21,7 +21,7 @@ mod input;
 
 use pet::Pet;
 use save::{SaveData, SaveError};
-use ui::{DisplayManager, StartupScreen, LoadingState, ErrorHandler, RecoveryResult, ErrorSeverity};
+use ui::{DisplayManager, StartupScreen, LoadingState, ErrorHandler, RecoveryResult, ErrorSeverity, StatsDisplayMode};
 use terminal::TerminalEvent;
 
 /// Global flag to indicate when the application should shut down
@@ -622,6 +622,41 @@ fn run_tui_mode(
                 TerminalEvent::Key(key) => {
                     if terminal::is_quit_key(key) {
                         break;
+                    }
+
+                    // Handle stats display mode keys (Tab, S, H)
+                    let input_action = input::process_key_input(key);
+                    match input_action {
+                        input::InputAction::CycleStatsDisplayMode => {
+                            let new_mode = display_manager.cycle_stats_display_mode();
+                            let status_message = ui::StatusMessage::system(
+                                format!("Stats display: {}", new_mode.description()),
+                                false
+                            );
+                            display_manager.add_message(status_message, Duration::from_secs(2));
+                            display_manager.force_refresh();
+                        }
+                        input::InputAction::ToggleDetailedView => {
+                            display_manager.set_stats_display_mode(StatsDisplayMode::Detailed);
+                            let status_message = ui::StatusMessage::system(
+                                "Switched to detailed stats view".to_string(),
+                                false
+                            );
+                            display_manager.add_message(status_message, Duration::from_secs(2));
+                            display_manager.force_refresh();
+                        }
+                        input::InputAction::ShowHistoryView => {
+                            display_manager.set_stats_display_mode(StatsDisplayMode::Historical);
+                            let status_message = ui::StatusMessage::system(
+                                "Switched to historical stats view (Press I)".to_string(),
+                                false
+                            );
+                            display_manager.add_message(status_message, Duration::from_secs(2));
+                            display_manager.force_refresh();
+                        }
+                        _ => {
+                            // Fall through to existing action key handling
+                        }
                     }
 
                     // Handle action keys (1-5) with actual pet action execution and error handling

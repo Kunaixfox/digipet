@@ -27,7 +27,7 @@ pub mod stats_panel;
 pub mod status_area;
 
 // Export currently used components
-pub use display_manager::DisplayManager;
+pub use display_manager::{DisplayManager, StatsDisplayMode};
 pub use sprite_renderer::get_sprite_content;
 pub use status_area::{StatusMessage, MessageType, StatusArea};
 pub use action_menu::ActionMenu;

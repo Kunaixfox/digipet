@@ -35,6 +35,12 @@ pub enum InputAction {
     Select,
     /// Cancel/go back
     Cancel,
+    /// Cycle through stats display modes (Tab key)
+    CycleStatsDisplayMode,
+    /// Toggle detailed view for stats (S key)
+    ToggleDetailedView,
+    /// Show history view for stats (H key)
+    ShowHistoryView,
     /// Unknown or unhandled input
     Unknown,
 }
@@ -87,6 +93,11 @@ pub fn process_key_input(key: KeyCode) -> InputAction {
         // Selection keys
         KeyCode::Enter | KeyCode::Char(' ') => InputAction::Select,
         KeyCode::Backspace | KeyCode::Char('c') => InputAction::Cancel,
+
+        // Stats display management keys
+        KeyCode::Tab => InputAction::CycleStatsDisplayMode,
+        KeyCode::Char('s') | KeyCode::Char('S') => InputAction::ToggleDetailedView,
+        KeyCode::Char('i') | KeyCode::Char('I') => InputAction::ShowHistoryView,
 
         // Unknown input
         _ => InputAction::Unknown,
@@ -373,7 +384,6 @@ mod tests {
         assert_eq!(process_key_input(KeyCode::Char('z')), InputAction::Unknown);
         assert_eq!(process_key_input(KeyCode::Char('6')), InputAction::Unknown);
         assert_eq!(process_key_input(KeyCode::F(1)), InputAction::Unknown);
-        assert_eq!(process_key_input(KeyCode::Tab), InputAction::Unknown);
     }
 
     #[test]
@@ -544,7 +554,6 @@ mod tests {
         assert_eq!(process_key_input(KeyCode::F(12)), InputAction::Unknown);
 
         // Test modifier combinations (these would be handled at a higher level)
-        assert_eq!(process_key_input(KeyCode::Tab), InputAction::Unknown);
         assert_eq!(process_key_input(KeyCode::Delete), InputAction::Unknown);
     }
 
@@ -762,7 +771,7 @@ mod tests {
         // Test special key codes
         let special_keys = [
             KeyCode::Insert, KeyCode::Delete, KeyCode::Home, KeyCode::End,
-            KeyCode::PageUp, KeyCode::PageDown, KeyCode::Tab, KeyCode::Null
+            KeyCode::PageUp, KeyCode::PageDown, KeyCode::Null
         ];
         for key in special_keys {
             let input_action = process_key_input(key);
@@ -788,7 +797,6 @@ mod tests {
         assert!(is_quit_key(KeyCode::Esc));
         assert!(!is_quit_key(KeyCode::Char('1')));
         assert!(!is_quit_key(KeyCode::F(1)));
-        assert!(!is_quit_key(KeyCode::Tab));
 
         // Test is_action_key validation function
         for i in 1..=5 {
@@ -807,7 +815,7 @@ mod tests {
             assert!(is_navigation_key(key));
         }
 
-        let non_nav_keys = [KeyCode::Char('1'), KeyCode::Char('q'), KeyCode::Enter, KeyCode::Tab];
+        let non_nav_keys = [KeyCode::Char('1'), KeyCode::Char('q'), KeyCode::Enter];
         for key in non_nav_keys {
             assert!(!is_navigation_key(key));
         }
@@ -962,7 +970,7 @@ mod tests {
         // Invalid keys should return None
         let invalid_keys = [
             KeyCode::Char('0'), KeyCode::Char('6'), KeyCode::Char('q'),
-            KeyCode::Up, KeyCode::Enter, KeyCode::F(1), KeyCode::Tab
+            KeyCode::Up, KeyCode::Enter, KeyCode::F(1)
         ];
         for key in invalid_keys {
             let result = execute_action_from_key(key, &mut pet, &mut cooldowns);
