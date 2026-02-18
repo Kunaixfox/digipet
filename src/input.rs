@@ -292,7 +292,6 @@ pub fn input_action_to_player_action(input_action: InputAction) -> Option<Player
 /// let result = execute_action_from_key(KeyCode::Char('1'), &mut pet, &mut cooldowns);
 /// // result would be Some(DetailedActionResult) for feed action
 /// ```
-#[allow(dead_code)]
 pub fn execute_action_from_key(
     key: KeyCode,
     pet: &mut Pet,
@@ -326,7 +325,6 @@ pub fn execute_action_from_key(
 /// assert!(can_execute_action_from_key(KeyCode::Char('5')));
 /// assert!(!can_execute_action_from_key(KeyCode::Char('q')));
 /// ```
-#[allow(dead_code)]
 pub fn can_execute_action_from_key(key: KeyCode) -> bool {
     let input_action = process_key_input(key);
     input_action_to_player_action(input_action).is_some()
