@@ -23,7 +23,8 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay};
+use crate::ui::error_display::ErrorMessage;
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -76,6 +77,8 @@ pub struct DisplayManager {
     death_screen: Option<DeathScreen>,
     /// Action cooldowns for tracking action availability
     action_cooldowns: Option<crate::actions::ActionCooldowns>,
+    /// Error display component instance for showing error messages
+    error_display: Option<ErrorDisplay>,
 }
 
 /// Snapshot of pet state for change detection
@@ -353,6 +356,7 @@ impl DisplayManager {
             evolution_popup: None,
             death_screen: None,
             action_cooldowns: None,
+            error_display: None,
         }
     }
 
@@ -402,6 +406,7 @@ impl DisplayManager {
             evolution_popup: None,
             death_screen: None,
             action_cooldowns: None,
+            error_display: None,
         }
     }
 
@@ -449,6 +454,7 @@ impl DisplayManager {
             evolution_popup: None,
             death_screen: None,
             action_cooldowns: None,
+            error_display: None,
         }
     }
 
@@ -697,6 +703,51 @@ impl DisplayManager {
             popup.is_visible()
         } else {
             false
+        }
+    }
+
+    /// Update the error display, removing expired errors and handling automatic expiration
+    pub fn update_error_display(&mut self) {
+        if let Some(ref mut error_display) = self.error_display {
+            error_display.update();
+        }
+    }
+
+    /// Check if the error display should be rendered (has visible errors)
+    pub fn should_render_error_display(&self) -> bool {
+        if let Some(ref error_display) = self.error_display {
+            error_display.is_visible() && error_display.has_errors()
+        } else {
+            false
+        }
+    }
+
+    /// Initialize error display component with proper overlay positioning
+    pub fn initialize_error_display(&mut self, frame_size: ratatui::layout::Rect) {
+        // Use overlay management system to get proper error display area
+        let overlay_area = UiLayout::get_error_overlay(frame_size, 5); // 5 lines height
+        let error_display = ErrorDisplay::new(overlay_area, true, "Errors".to_string());
+        self.error_display = Some(error_display);
+    }
+
+    /// Add an error message to the error display, initializing if needed and forcing refresh
+    pub fn add_error(&mut self, error: ErrorMessage, frame_size: ratatui::layout::Rect) {
+        // Initialize error display if not already done
+        if self.error_display.is_none() {
+            self.initialize_error_display(frame_size);
+        }
+
+        if let Some(ref mut error_display) = self.error_display {
+            error_display.add_error(error);
+            // Force refresh when errors are added to ensure immediate display
+            self.force_refresh();
+        }
+    }
+
+    /// Clear all error messages from the error display
+    pub fn clear_errors(&mut self) {
+        if let Some(ref mut error_display) = self.error_display {
+            error_display.clear_errors();
         }
     }
 
@@ -1000,6 +1051,15 @@ impl DisplayManager {
             self.render_status_message_responsive(frame, self.ui_layout.messages_area, &message_clone, &render_config);
         } else {
             self.render_help_responsive(frame, self.ui_layout.messages_area, &render_config);
+        }
+
+        // Render error overlay if there are errors to display
+        // This should be rendered after main UI components but before other overlays
+        self.update_error_display(); // Update error display state first
+        if self.should_render_error_display() {
+            if let Some(ref error_display) = self.error_display {
+                error_display.render(frame);
+            }
         }
 
         // Render evolution popup as overlay if visible

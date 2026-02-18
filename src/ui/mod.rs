@@ -8,7 +8,6 @@ pub mod cooldown_display;
 #[allow(dead_code)]
 pub mod death_screen;
 pub mod display_manager;
-#[allow(dead_code)]
 pub mod error_display;
 pub mod error_handler;
 #[allow(dead_code)]
@@ -41,7 +40,6 @@ pub use stats_panel::StatsPanel;
 pub use cooldown_display::{CooldownDisplay, CooldownDisplayMode, CooldownInfo};
 #[allow(unused_imports)]
 pub use death_screen::{DeathScreen, RestartOption, PetStats};
-#[allow(unused_imports)]
 pub use error_display::{ErrorDisplay, ErrorMessage, ErrorType, ErrorSeverity};
 pub use error_handler::{ErrorHandler, RecoveryResult};
 #[allow(unused_imports)]
