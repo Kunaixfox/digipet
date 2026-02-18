@@ -11,6 +11,7 @@ use ratatui::{
     Frame,
 };
 use crate::pet::Pet;
+use chrono::{DateTime, Utc};
 
 /// Statistics panel component that displays all pet stats with labels
 pub struct StatsPanel {
@@ -622,6 +623,174 @@ impl StatsPanel {
         } else {
             self.area
         }
+    }
+    /// Get predictive stat analysis with early warnings for stats becoming critical within 2 hours
+    ///
+    /// This method calculates which stats will become critical (≤20) within the next 2 hours
+    /// based on the current stat decay rates.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze for predictive warnings
+    ///
+    /// # Returns
+    /// A StatPrediction struct containing predictions and warnings
+    pub fn get_stat_predictions(&self, pet: &Pet) -> StatPrediction {
+        StatPrediction::analyze(pet, 2.0) // 2 hours prediction window
+    }
+
+    /// Check if any stats will become critical within the specified hours
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze
+    /// * `hours` - Hours to look ahead (default: 2.0)
+    ///
+    /// # Returns
+    /// True if any stats will become critical within the time window
+    #[allow(dead_code)]
+    pub fn has_critical_predictions(&self, pet: &Pet, hours: f64) -> bool {
+        let prediction = StatPrediction::analyze(pet, hours);
+        !prediction.warnings.is_empty()
+    }
+
+    /// Get early warning messages for display
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze for warnings
+    ///
+    /// # Returns
+    /// Vector of warning messages for display in the UI
+    #[allow(dead_code)]
+    pub fn get_early_warnings(&self, pet: &Pet) -> Vec<String> {
+        let prediction = self.get_stat_predictions(pet);
+        prediction.warnings.into_iter().map(|w| w.message).collect()
+    }
+}
+
+/// Represents a prediction for a single stat becoming critical
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatWarning {
+    /// The stat that will become critical
+    pub stat_name: String,
+    /// Current value of the stat
+    pub current_value: u8,
+    /// Predicted value after decay
+    pub predicted_value: u8,
+    /// Hours until the stat becomes critical
+    pub hours_until_critical: f64,
+    /// Warning message for display
+    pub message: String,
+}
+
+/// Comprehensive predictive analysis results for all pet stats
+#[derive(Debug, Clone)]
+pub struct StatPrediction {
+    /// List of warnings for stats that will become critical
+    pub warnings: Vec<StatWarning>,
+    /// Prediction time window in hours
+    #[allow(dead_code)]
+    pub prediction_window: f64,
+    /// Timestamp when the prediction was made
+    #[allow(dead_code)]
+    pub predicted_at: DateTime<Utc>,
+}
+
+impl StatPrediction {
+    /// Analyze pet stats and predict which will become critical within the time window
+    ///
+    /// Uses the same decay rates as Pet::decay_stats():
+    /// - Happiness: -2 per hour
+    /// - Health: -1 per hour
+    /// - Hunger: -3 per hour
+    /// - Energy: -1.5 per hour
+    /// - Cleanliness: -2.5 per hour
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze
+    /// * `hours` - Hours to look ahead for predictions
+    ///
+    /// # Returns
+    /// StatPrediction with warnings for stats that will become critical
+    pub fn analyze(pet: &Pet, hours: f64) -> Self {
+        let mut warnings = Vec::new();
+
+        // Define decay rates (same as Pet::decay_stats)
+        let decay_rates = [
+            ("Happiness", pet.happiness, 2.0),
+            ("Health", pet.health, 1.0),
+            ("Hunger", pet.hunger, 3.0),
+            ("Energy", pet.energy, 1.5),
+            ("Cleanliness", pet.cleanliness, 2.5),
+        ];
+
+        for (stat_name, current_value, hourly_decay_rate) in decay_rates {
+            // Calculate predicted value after decay
+            let total_decay = (hourly_decay_rate * hours).floor() as i16;
+            let predicted_value = (current_value as i16 - total_decay).max(0) as u8;
+
+            // Check if stat will become critical (≤20)
+            if predicted_value <= 20 && current_value > 20 {
+                // Calculate when exactly it becomes critical
+                let decay_to_critical = (current_value as i16 - 20).max(0) as f64;
+                let hours_until_critical = decay_to_critical / hourly_decay_rate;
+
+                let message = format!(
+                    "⚠ {} will be critical in {:.1} hours (dropping to {})",
+                    stat_name, hours_until_critical, predicted_value
+                );
+
+                warnings.push(StatWarning {
+                    stat_name: stat_name.to_string(),
+                    current_value,
+                    predicted_value,
+                    hours_until_critical,
+                    message,
+                });
+            } else if current_value <= 20 {
+                // Already critical
+                let message = format!(
+                    "🚨 {} is already critical! ({})",
+                    stat_name, current_value
+                );
+
+                warnings.push(StatWarning {
+                    stat_name: stat_name.to_string(),
+                    current_value,
+                    predicted_value: current_value,
+                    hours_until_critical: 0.0,
+                    message,
+                });
+            }
+        }
+
+        // Sort warnings by urgency (soonest first)
+        warnings.sort_by(|a, b| a.hours_until_critical.partial_cmp(&b.hours_until_critical).unwrap());
+
+        Self {
+            warnings,
+            prediction_window: hours,
+            predicted_at: Utc::now(),
+        }
+    }
+
+    /// Check if there are any critical warnings
+    #[allow(dead_code)]
+    pub fn has_warnings(&self) -> bool {
+        !self.warnings.is_empty()
+    }
+
+    /// Get the most urgent warning (soonest to become critical)
+    #[allow(dead_code)]
+    pub fn get_most_urgent(&self) -> Option<&StatWarning> {
+        self.warnings.first()
+    }
+
+    /// Get count of warnings by urgency level
+    #[allow(dead_code)]
+    pub fn get_urgency_counts(&self) -> (usize, usize, usize) {
+        let immediate = self.warnings.iter().filter(|w| w.hours_until_critical <= 0.5).count();
+        let soon = self.warnings.iter().filter(|w| w.hours_until_critical > 0.5 && w.hours_until_critical <= 1.0).count();
+        let later = self.warnings.iter().filter(|w| w.hours_until_critical > 1.0).count();
+        (immediate, soon, later)
     }
 }
 

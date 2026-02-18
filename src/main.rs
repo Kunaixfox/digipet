@@ -556,6 +556,12 @@ fn run_tui_mode(
             }
         }
 
+        // Task 28: Stat Predictions and Warnings
+        // Check for early warnings about stats becoming critical within 2 hours
+        if let Some(warning_message) = display_manager.check_and_create_warning_message(&save_data.pet) {
+            display_manager.add_message(warning_message, Duration::from_secs(10));
+        }
+
         // Check if display needs updating based on pet state changes
         let _needs_update = display_manager.needs_update(&save_data.pet);
 

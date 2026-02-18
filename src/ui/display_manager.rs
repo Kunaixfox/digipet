@@ -2232,6 +2232,92 @@ impl DisplayManager {
     pub fn get_stats_display_mode_description(&self) -> &'static str {
         self.stats_display_mode.description()
     }
+
+    /// Get predictive stat analysis with early warnings for stats becoming critical within 2 hours
+    ///
+    /// This method integrates StatPrediction analysis into the DisplayManager to provide
+    /// early warnings when pet stats will become critical (≤20) within the next 2 hours
+    /// based on current decay rates.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze for predictive warnings
+    ///
+    /// # Returns
+    /// A StatPrediction containing warnings and predictions
+    pub fn get_stat_predictions(&self, pet: &Pet) -> crate::ui::stats_panel::StatPrediction {
+        use crate::ui::stats_panel::StatsPanel;
+        let dummy_area = ratatui::layout::Rect::new(0, 0, 1, 1);
+        let stats_panel = StatsPanel::new(dummy_area);
+        stats_panel.get_stat_predictions(pet)
+    }
+
+    /// Check if any stats will become critical within the specified hours
+    ///
+    /// This is a convenience method for the main application loop to quickly check
+    /// if warnings should be displayed.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze
+    /// * `hours` - Hours to look ahead (default: 2.0 for 2 hours)
+    ///
+    /// # Returns
+    /// True if any stats will become critical within the time window
+    #[allow(dead_code)]
+    pub fn has_critical_predictions(&self, pet: &Pet, hours: f64) -> bool {
+        let prediction = self.get_stat_predictions(pet);
+        !prediction.warnings.is_empty() && prediction.warnings.iter().any(|w| w.hours_until_critical <= hours)
+    }
+
+    /// Get early warning messages for display in the status area
+    ///
+    /// This method provides formatted warning messages that can be displayed
+    /// in the TUI status area to alert users about upcoming critical stats.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze for warnings
+    ///
+    /// # Returns
+    /// Vector of warning messages formatted for display
+    pub fn get_early_warning_messages(&self, pet: &Pet) -> Vec<String> {
+        let prediction = self.get_stat_predictions(pet);
+        prediction.warnings.into_iter().map(|w| w.message).collect()
+    }
+
+    /// Check if warnings should be displayed and create appropriate status messages
+    ///
+    /// This method integrates warnings into the DisplayManager's message system,
+    /// automatically creating status messages for critical predictions.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze
+    ///
+    /// # Returns
+    /// Optional StatusMessage if warnings need to be displayed
+    pub fn check_and_create_warning_message(&self, pet: &Pet) -> Option<StatusMessage> {
+        let warnings = self.get_early_warning_messages(pet);
+        if !warnings.is_empty() {
+            let message = warnings.join(" | ");
+            Some(StatusMessage::system(message, true))
+        } else {
+            None
+        }
+    }
+
+    /// Get the most urgent stat prediction for prioritized display
+    ///
+    /// This method finds the stat that will become critical soonest and returns
+    /// a formatted message for high-priority display.
+    ///
+    /// # Arguments
+    /// * `pet` - The pet to analyze
+    ///
+    /// # Returns
+    /// Option containing the most urgent warning message
+    #[allow(dead_code)]
+    pub fn get_most_urgent_warning(&self, pet: &Pet) -> Option<String> {
+        let prediction = self.get_stat_predictions(pet);
+        prediction.warnings.first().map(|w| w.message.clone())
+    }
 }
 
 impl OverlayManager {
