@@ -29,7 +29,6 @@ pub mod status_area;
 // Export currently used components
 pub use display_manager::DisplayManager;
 pub use sprite_renderer::get_sprite_content;
-pub use stat_bars::StatBars;
 pub use status_area::{StatusMessage, MessageType, StatusArea};
 pub use action_menu::ActionMenu;
 pub use pet_display::PetDisplay;
@@ -96,7 +95,7 @@ mod comprehensive_tui_tests {
 
         // Test core components
         let _display_manager = DisplayManager::new();
-        let _stat_bars = StatBars::new(small_area);
+        let _stats_panel = StatsPanel::new(small_area);
         let _status_area = StatusArea::new(small_area, true, "Test".to_string());
         let _sprite_renderer = SpriteRenderer::new(small_area);
 
@@ -126,8 +125,8 @@ mod comprehensive_tui_tests {
         let _display_manager = DisplayManager::new();
         // Note: DisplayManager has private update methods, test creation only
 
-        let _stat_bars = StatBars::new(area);
-        // Note: StatBars update methods are private, test creation only
+        let _stats_panel = StatsPanel::new(area);
+        // Note: StatsPanel update methods are public, but test creation only
 
         let _pet_display = PetDisplay::new(area);
         // Note: PetDisplay render methods are private, test creation only
@@ -322,7 +321,7 @@ mod comprehensive_tui_tests {
         assert!(needs_update || !needs_update); // Either state is valid initially
 
         // Test component configuration with pet state
-        let stat_bars = StatBars::new(full_area);
+        let stats_panel = StatsPanel::new(full_area);
         let status_area = StatusArea::new(full_area, true, "Integration Test".to_string());
 
         // Test various component sizes

@@ -11,7 +11,7 @@ use digipet::{
     ui::{
         ActionMenu,
         StatusArea,
-        StatBars,
+        StatsPanel,
         DisplayManager,
         StatusMessage,
         MessageType
@@ -99,7 +99,7 @@ fn test_task68_status_area_immediate_action_feedback() {
 fn test_task68_stat_bars_immediate_visual_feedback() {
     let area = Rect::new(0, 0, 30, 8);
     let pet1 = create_test_pet();
-    let stat_bars = StatBars::new(area);
+    let stat_bars = StatsPanel::new(area);
 
     // Test initial visual state
     assert!(stat_bars.can_display_all_bars(), "Should be able to display stats visually");
@@ -256,7 +256,7 @@ fn test_task68_visual_feedback_styling() {
 
     // Test stat bars visual capabilities with adequate area
     let large_area = Rect::new(0, 0, 50, 15);
-    let stat_bars = StatBars::new(large_area);
+    let stat_bars = StatsPanel::new(large_area);
     assert!(stat_bars.can_display_all_bars(), "Should be able to provide visual stat feedback with adequate area");
 
     println!("✅ PASS: Visual feedback has proper styling and presentation");

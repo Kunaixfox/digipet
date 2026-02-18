@@ -14,7 +14,7 @@ use digipet::{
     actions::{ActionCooldowns, DetailedActionResult, execute_feed_action},
     input::{InputAction, process_key_input, execute_action_from_key},
     ui::{
-        DisplayManager, StatusMessage, StatBars,
+        DisplayManager, StatusMessage, StatsPanel,
         CooldownDisplay, CooldownDisplayMode,
         ErrorDisplay, ErrorMessage, ErrorSeverity,
         EvolutionPopup,
@@ -361,7 +361,7 @@ fn test_input_action_ui_feedback_loop() {
 
 #[test]
 fn test_stat_bars_pet_integration() {
-    // Test StatBars component integration with pet stats
+    // Test StatsPanel component integration with pet stats
 
     let pet = create_test_pet_with_stats(75, 60, 45, 30, 15);
     let save_data = SaveData::new(pet, PetState::Happy);
@@ -369,11 +369,11 @@ fn test_stat_bars_pet_integration() {
 
     // Create stat bars and test rendering
     let area = Rect::new(0, 0, 80, 20);
-    let _stat_bars = StatBars::new(area);
+    let _stat_bars = StatsPanel::new(area);
 
     terminal.draw(|f| {
         let area = Rect::new(0, 0, 80, 20);
-        // Note: StatBars::render would need the specific pet stats
+        // Note: StatsPanel::render would need the specific pet stats
         // For now, test that it can be created and used in UI context
         let stats_display = format!(
             "Health: {}/100\nHunger: {}/100\nEnergy: {}/100\nHappiness: {}/100\nCleanliness: {}/100",
@@ -388,7 +388,7 @@ fn test_stat_bars_pet_integration() {
         f.render_widget(widget, area);
     }).unwrap();
 
-    println!("✅ StatBars integrates with pet stats");
+    println!("✅ StatsPanel integrates with pet stats");
 }
 
 #[test]

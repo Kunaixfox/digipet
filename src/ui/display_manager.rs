@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager};
+use crate::ui::{StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager};
 use crate::ui::error_display::ErrorMessage;
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
@@ -1230,15 +1230,6 @@ impl DisplayManager {
         frame.render_widget(pet_display, area);
     }
 
-    /// Render the stats area using StatBars component
-    #[allow(dead_code)]
-    fn render_stats(&self, frame: &mut Frame, area: Rect, pet: &Pet) {
-        let mut stat_bars = StatBars::new(area)
-            .with_title("Pet Stats")
-            .with_values(true);
-
-        stat_bars.render(frame, pet);
-    }
 
     /// Render the actions menu
     #[allow(dead_code)]

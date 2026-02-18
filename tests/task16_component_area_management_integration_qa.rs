@@ -11,7 +11,7 @@
 
 use digipet::pet::Pet;
 use digipet::save::SaveData;
-use digipet::ui::{DisplayManager, UiLayout, StatBars, StatusMessage};
+use digipet::ui::{DisplayManager, UiLayout, StatsPanel, StatusMessage};
 use ratatui::{
     backend::TestBackend,
     Terminal,
@@ -104,8 +104,8 @@ fn test_layout_area_integration_with_components() {
     assert!(layout.messages_area.width >= 30,
            "Messages area should be wide enough for message content");
 
-    // Test StatBars component can use the stats area from layout
-    let _stat_bars = StatBars::new(layout.stats_area);
+    // Test StatsPanel component can use the stats area from layout
+    let _stat_bars = StatsPanel::new(layout.stats_area);
     // Component should be created successfully with layout area
 }
 
@@ -269,18 +269,18 @@ fn test_pet_display_area_evolution_integration() {
 
 #[test]
 fn test_stats_area_integration_with_stat_bars() {
-    // Test QA-07: Stats area properly integrates with StatBars component
-    // Verifies StatBars component uses layout-provided stats area correctly
+    // Test QA-07: Stats area properly integrates with StatsPanel component
+    // Verifies StatsPanel component uses layout-provided stats area correctly
 
     let frame_size = Rect::new(0, 0, 80, 30); // Use size that meets minimum requirements
     let layout = UiLayout::new(frame_size);
     let pet = create_test_pet();
 
-    // Test StatBars creation with layout stats area
-    let _stat_bars = StatBars::new(layout.stats_area);
-    // StatBars should be created successfully with layout area dimensions
+    // Test StatsPanel creation with layout stats area
+    let _stat_bars = StatsPanel::new(layout.stats_area);
+    // StatsPanel should be created successfully with layout area dimensions
 
-    // Verify stats area is suitable for StatBars component
+    // Verify stats area is suitable for StatsPanel component
     assert!(layout.stats_area.height >= 5,
            "Stats area should accommodate all pet stats");
     assert!(layout.stats_area.width >= 25,
@@ -294,8 +294,8 @@ fn test_stats_area_integration_with_stat_bars() {
     test_pet.hunger = 60;
     test_pet.cleanliness = 90;
 
-    // StatBars should handle all stat ranges within the layout area
-    let _stat_bars_with_values = StatBars::new(layout.stats_area)
+    // StatsPanel should handle all stat ranges within the layout area
+    let _stat_bars_with_values = StatsPanel::new(layout.stats_area)
         .with_title("Pet Stats")
         .with_values(true);
 
