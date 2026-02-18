@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -70,6 +70,8 @@ pub struct DisplayManager {
     pet_display: Option<PetDisplay>,
     /// Status area component instance
     status_area: Option<StatusArea>,
+    /// Evolution popup component instance
+    evolution_popup: Option<EvolutionPopup>,
 }
 
 /// Snapshot of pet state for change detection
@@ -344,6 +346,7 @@ impl DisplayManager {
             stats_panel: None,
             pet_display: None,
             status_area: None,
+            evolution_popup: None,
         }
     }
 
@@ -390,6 +393,7 @@ impl DisplayManager {
             stats_panel: None,
             pet_display: None,
             status_area: None,
+            evolution_popup: None,
         }
     }
 
@@ -434,6 +438,7 @@ impl DisplayManager {
             stats_panel: None,
             pet_display: None,
             status_area: None,
+            evolution_popup: None,
         }
     }
 
@@ -579,6 +584,122 @@ impl DisplayManager {
         self.needs_refresh = true;
         self.dirty_components.status_display = true;
     }
+
+    /// Initialize the evolution popup component
+    ///
+    /// This method should be called during UI initialization to set up the evolution popup
+    /// with proper overlay positioning through the layout system.
+    ///
+    /// # Arguments
+    /// * `frame_size` - Current terminal frame size for overlay positioning
+    #[allow(dead_code)]
+    pub fn initialize_evolution_popup(&mut self, frame_size: Rect) {
+        // Register a centered overlay for the evolution popup
+        let popup_width = 40;
+        let popup_height = 8;
+
+        let overlay_area = self.register_overlay(
+            "evolution_popup",
+            frame_size,
+            OverlayParams {
+                width: popup_width,
+                height: popup_height,
+                position_type: OverlayPositionType::Centered,
+                z_order: 100, // High z-order to appear above other UI
+                blocks_input: false, // Evolution popup is purely informational
+            },
+        );
+
+        self.evolution_popup = Some(EvolutionPopup::new(overlay_area));
+    }
+
+    /// Show evolution popup for the specified stage
+    ///
+    /// This method integrates with the overlay management system to display
+    /// the evolution popup with proper centered positioning.
+    ///
+    /// # Arguments
+    /// * `stage` - The evolution stage that the pet evolved to
+    /// * `frame_size` - Current terminal frame size (for overlay updates)
+    #[allow(dead_code)]
+    pub fn show_evolution_popup(&mut self, stage: crate::evolution::EvolutionStage, frame_size: Rect) {
+        // Ensure the evolution popup is initialized
+        if self.evolution_popup.is_none() {
+            self.initialize_evolution_popup(frame_size);
+        }
+
+        // Update the overlay area in case the terminal size changed
+        if let Some(overlay_info) = self.overlay_manager.active_overlays.get("evolution_popup") {
+            let current_area = overlay_info.area;
+            if let Some(ref mut popup) = self.evolution_popup {
+                popup.set_area(current_area);
+            }
+        }
+
+        // Show the evolution
+        if let Some(ref mut popup) = self.evolution_popup {
+            popup.show_evolution(stage);
+        }
+
+        // Mark for refresh
+        self.needs_refresh = true;
+        self.dirty_components.full_redraw = true;
+        self.adaptive_refresh.activity_level = ActivityLevel::High; // High activity for important events
+        self.adaptive_refresh.last_activity = Instant::now();
+    }
+
+    /// Show evolution popup for the specified stage (convenience method)
+    ///
+    /// This method shows the evolution popup if it's already initialized,
+    /// otherwise it does nothing. Use `show_evolution_popup` with frame_size
+    /// to ensure proper initialization.
+    ///
+    /// # Arguments
+    /// * `stage` - The evolution stage that the pet evolved to
+    #[allow(dead_code)]
+    pub fn trigger_evolution_popup(&mut self, stage: crate::evolution::EvolutionStage) {
+        if let Some(ref mut popup) = self.evolution_popup {
+            popup.show_evolution(stage);
+
+            // Mark for refresh
+            self.needs_refresh = true;
+            self.dirty_components.full_redraw = true;
+            self.adaptive_refresh.activity_level = ActivityLevel::High;
+            self.adaptive_refresh.last_activity = Instant::now();
+        }
+    }
+
+    /// Update evolution popup state (should be called each frame)
+    ///
+    /// This handles automatic expiration of the evolution popup after its display duration.
+    pub fn update_evolution_popup(&mut self) {
+        if let Some(ref mut popup) = self.evolution_popup {
+            popup.update();
+        }
+    }
+
+    /// Check if the evolution popup is currently visible
+    ///
+    /// # Returns
+    /// true if the evolution popup should be displayed, false otherwise
+    pub fn is_evolution_popup_visible(&self) -> bool {
+        if let Some(ref popup) = self.evolution_popup {
+            popup.is_visible()
+        } else {
+            false
+        }
+    }
+
+    /// Hide the evolution popup manually
+    #[allow(dead_code)]
+    pub fn hide_evolution_popup(&mut self) {
+        if let Some(ref mut popup) = self.evolution_popup {
+            popup.hide();
+        }
+        self.needs_refresh = true;
+        self.dirty_components.full_redraw = true;
+    }
+
 
     /// Check if a timed refresh is needed
     ///
@@ -767,6 +888,15 @@ impl DisplayManager {
             self.render_status_message_responsive(frame, self.ui_layout.messages_area, &message_clone, &render_config);
         } else {
             self.render_help_responsive(frame, self.ui_layout.messages_area, &render_config);
+        }
+
+        // Render evolution popup as overlay if visible
+        // This must be rendered AFTER all other components to appear on top
+        self.update_evolution_popup(); // Update popup state first
+        if self.is_evolution_popup_visible() {
+            if let Some(ref popup) = self.evolution_popup {
+                popup.render(frame);
+            }
         }
 
         // Clear dirty flags after rendering
@@ -1383,6 +1513,10 @@ impl DisplayManager {
     #[allow(dead_code)]
     pub fn clear_overlays(&mut self) {
         self.overlay_manager.active_overlays.clear();
+        // Also clear the evolution popup
+        self.evolution_popup = None;
+        self.needs_refresh = true;
+        self.dirty_components.full_redraw = true;
     }
 
     /// Update overlay positions for a new frame size
@@ -1420,6 +1554,14 @@ impl DisplayManager {
             };
 
             overlay_info.area = new_area;
+        }
+
+        // Update evolution popup area if it exists and is registered
+        if let (Some(ref mut popup), Some(overlay_info)) = (
+            &mut self.evolution_popup,
+            self.overlay_manager.active_overlays.get("evolution_popup")
+        ) {
+            popup.set_area(overlay_info.area);
         }
     }
 }
