@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode};
+use crate::ui::{StatBars, StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
 
@@ -60,6 +60,8 @@ pub struct DisplayManager {
     layout_config: LayoutConfig,
     /// Current layout mode based on terminal size
     current_layout_mode: LayoutMode,
+    /// Managed overlay configurations for popups and modals
+    overlay_manager: OverlayManager,
 }
 
 /// Snapshot of pet state for change detection
@@ -111,6 +113,43 @@ pub enum ActivityLevel {
     Medium,  // Some activity, moderate update frequency
     Low,     // Stable, minimal updates needed
     Idle,    // No changes, very infrequent updates
+}
+
+/// Configuration for overlay positioning and management
+#[derive(Debug)]
+struct OverlayManager {
+    /// Active overlay areas mapped to their overlay type
+    active_overlays: HashMap<String, OverlayInfo>,
+    /// Whether to render overlays with clear background
+    use_clear_background: bool,
+}
+
+/// Type of overlay positioning for different overlay use cases
+#[derive(Debug, Clone, PartialEq)]
+pub enum OverlayPositionType {
+    /// Centered overlay for popups and modals
+    Centered,
+    /// Full-screen overlay for screens like death screen
+    FullScreen,
+    /// Error overlay positioned at the top
+    ErrorDisplay,
+    /// Status overlay positioned at the bottom
+    StatusDisplay,
+    /// Custom positioned overlay
+    Custom,
+}
+
+/// Information about an active overlay
+#[derive(Debug, Clone)]
+pub struct OverlayInfo {
+    /// The positioning area for the overlay
+    area: Rect,
+    /// The overlay positioning type
+    position_type: OverlayPositionType,
+    /// Z-order for overlay layering (higher values rendered on top)
+    z_order: u8,
+    /// Whether the overlay should block input to underlying components
+    blocks_input: bool,
 }
 
 /// Performance statistics for monitoring rendering efficiency
@@ -255,6 +294,7 @@ impl DisplayManager {
             ui_layout: initial_ui_layout,
             layout_config: default_layout_config,
             current_layout_mode: LayoutMode::Standard, // Default to standard mode
+            overlay_manager: OverlayManager::default(),
         }
     }
 
@@ -296,6 +336,7 @@ impl DisplayManager {
             ui_layout: initial_ui_layout,
             layout_config: default_layout_config,
             current_layout_mode: LayoutMode::Standard, // Default to standard mode
+            overlay_manager: OverlayManager::default(),
         }
     }
 
@@ -335,6 +376,7 @@ impl DisplayManager {
             ui_layout: initial_ui_layout,
             layout_config: default_layout_config,
             current_layout_mode: LayoutMode::Standard, // Default to standard mode
+            overlay_manager: OverlayManager::default(),
         }
     }
 
@@ -1041,6 +1083,8 @@ impl DisplayManager {
     pub fn handle_resize(&mut self, new_frame_size: Rect) {
         // Update the UI layout for the new size
         self.ui_layout.update_for_resize(new_frame_size);
+        // Update overlay positions for the new frame size
+        self.update_overlay_positions(new_frame_size);
         // Force a full redraw after resize
         self.force_refresh();
     }
@@ -1156,6 +1200,210 @@ impl DisplayManager {
                 pet_sprite_size: PetSpriteSize::Large,
             },
         }
+    }
+
+    /// Register an overlay with the overlay management system
+    ///
+    /// # Arguments
+    /// * `overlay_id` - Unique identifier for the overlay
+    /// * `frame_size` - Current terminal frame size
+    /// * `overlay_width` - Desired width of the overlay
+    /// * `overlay_height` - Desired height of the overlay
+    /// * `position_type` - Type of overlay positioning
+    /// * `z_order` - Z-order for layering (higher values on top)
+    /// * `blocks_input` - Whether the overlay blocks input to underlying components
+    ///
+    /// # Returns
+    /// The calculated area for the overlay
+    pub fn register_overlay(
+        &mut self,
+        overlay_id: &str,
+        frame_size: Rect,
+        overlay_width: u16,
+        overlay_height: u16,
+        position_type: OverlayPositionType,
+        z_order: u8,
+        blocks_input: bool,
+    ) -> Rect {
+        let area = match position_type {
+            OverlayPositionType::Centered => {
+                UiLayout::get_centered_overlay(frame_size, overlay_width, overlay_height)
+            }
+            OverlayPositionType::FullScreen => UiLayout::get_fullscreen_overlay(frame_size),
+            OverlayPositionType::ErrorDisplay => UiLayout::get_error_overlay(frame_size, overlay_height),
+            OverlayPositionType::StatusDisplay => UiLayout::get_status_overlay(frame_size, overlay_height),
+            OverlayPositionType::Custom => {
+                // For custom overlays, use centered as default
+                UiLayout::get_centered_overlay(frame_size, overlay_width, overlay_height)
+            }
+        };
+
+        let overlay_info = OverlayInfo {
+            area,
+            position_type,
+            z_order,
+            blocks_input,
+        };
+
+        self.overlay_manager
+            .active_overlays
+            .insert(overlay_id.to_string(), overlay_info);
+
+        area
+    }
+
+    /// Register a popup overlay positioned relative to a target area
+    ///
+    /// # Arguments
+    /// * `overlay_id` - Unique identifier for the overlay
+    /// * `target_area` - Area to position the popup relative to
+    /// * `frame_size` - Current terminal frame size
+    /// * `popup_width` - Width of the popup
+    /// * `popup_height` - Height of the popup
+    /// * `position` - Position relative to the target area
+    /// * `z_order` - Z-order for layering
+    /// * `blocks_input` - Whether the overlay blocks input
+    ///
+    /// # Returns
+    /// The calculated area for the popup overlay
+    pub fn register_popup_overlay(
+        &mut self,
+        overlay_id: &str,
+        target_area: Rect,
+        frame_size: Rect,
+        popup_width: u16,
+        popup_height: u16,
+        position: OverlayPosition,
+        z_order: u8,
+        blocks_input: bool,
+    ) -> Rect {
+        let area = UiLayout::get_popup_overlay(
+            target_area,
+            frame_size,
+            popup_width,
+            popup_height,
+            position,
+        );
+
+        let overlay_info = OverlayInfo {
+            area,
+            position_type: OverlayPositionType::Custom,
+            z_order,
+            blocks_input,
+        };
+
+        self.overlay_manager
+            .active_overlays
+            .insert(overlay_id.to_string(), overlay_info);
+
+        area
+    }
+
+    /// Unregister an overlay from the management system
+    ///
+    /// # Arguments
+    /// * `overlay_id` - Identifier of the overlay to remove
+    pub fn unregister_overlay(&mut self, overlay_id: &str) {
+        self.overlay_manager.active_overlays.remove(overlay_id);
+    }
+
+    /// Get the area for a registered overlay
+    ///
+    /// # Arguments
+    /// * `overlay_id` - Identifier of the overlay
+    ///
+    /// # Returns
+    /// The area of the overlay if it exists
+    pub fn get_overlay_area(&self, overlay_id: &str) -> Option<Rect> {
+        self.overlay_manager
+            .active_overlays
+            .get(overlay_id)
+            .map(|info| info.area)
+    }
+
+    /// Get all active overlays sorted by z-order (lowest to highest)
+    ///
+    /// # Returns
+    /// Vector of overlay IDs and their information, sorted by z-order
+    pub fn get_active_overlays(&self) -> Vec<(&String, &OverlayInfo)> {
+        let mut overlays: Vec<_> = self.overlay_manager.active_overlays.iter().collect();
+        overlays.sort_by_key(|(_, info)| info.z_order);
+        overlays
+    }
+
+    /// Check if an overlay is registered
+    ///
+    /// # Arguments
+    /// * `overlay_id` - Identifier of the overlay to check
+    ///
+    /// # Returns
+    /// true if the overlay is registered
+    pub fn is_overlay_active(&self, overlay_id: &str) -> bool {
+        self.overlay_manager.active_overlays.contains_key(overlay_id)
+    }
+
+    /// Clear all registered overlays
+    pub fn clear_overlays(&mut self) {
+        self.overlay_manager.active_overlays.clear();
+    }
+
+    /// Update overlay positions for a new frame size
+    ///
+    /// This should be called when the terminal is resized to recalculate
+    /// overlay positions based on the new frame size.
+    ///
+    /// # Arguments
+    /// * `new_frame_size` - The new terminal frame size
+    pub fn update_overlay_positions(&mut self, new_frame_size: Rect) {
+        for overlay_info in self.overlay_manager.active_overlays.values_mut() {
+            // Recalculate overlay position based on its type
+            let new_area = match overlay_info.position_type {
+                OverlayPositionType::Centered => UiLayout::get_centered_overlay(
+                    new_frame_size,
+                    overlay_info.area.width,
+                    overlay_info.area.height,
+                ),
+                OverlayPositionType::FullScreen => UiLayout::get_fullscreen_overlay(new_frame_size),
+                OverlayPositionType::ErrorDisplay => {
+                    UiLayout::get_error_overlay(new_frame_size, overlay_info.area.height)
+                }
+                OverlayPositionType::StatusDisplay => {
+                    UiLayout::get_status_overlay(new_frame_size, overlay_info.area.height)
+                }
+                OverlayPositionType::Custom => {
+                    // For custom overlays, maintain the same relative position
+                    // This is a simplified approach - more complex positioning could be added
+                    UiLayout::get_centered_overlay(
+                        new_frame_size,
+                        overlay_info.area.width,
+                        overlay_info.area.height,
+                    )
+                }
+            };
+
+            overlay_info.area = new_area;
+        }
+    }
+}
+
+impl OverlayManager {
+    /// Create a new overlay manager with default settings
+    fn new() -> Self {
+        Self {
+            active_overlays: HashMap::new(),
+            use_clear_background: true,
+        }
+    }
+
+    /// Check if there are any active overlays
+    fn has_active_overlays(&self) -> bool {
+        !self.active_overlays.is_empty()
+    }
+}
+
+impl Default for OverlayManager {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

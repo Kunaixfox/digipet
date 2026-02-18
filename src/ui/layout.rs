@@ -226,6 +226,21 @@ pub enum LayoutMode {
     Expanded,
 }
 
+/// Position options for popup overlays
+#[derive(Debug, Clone, PartialEq)]
+pub enum OverlayPosition {
+    /// Position the overlay above the target area
+    Above,
+    /// Position the overlay below the target area
+    Below,
+    /// Position the overlay to the left of the target area
+    Left,
+    /// Position the overlay to the right of the target area
+    Right,
+    /// Position the overlay centered on the target area
+    Centered,
+}
+
 impl UiLayout {
     /// Determine the appropriate layout mode based on terminal size
     ///
@@ -285,6 +300,154 @@ impl UiLayout {
         let mode = Self::determine_layout_mode(frame_size);
         let config = Self::get_config_for_mode(&mode);
         Self::with_config(frame_size, &config)
+    }
+
+    /// Get a centered overlay area within the given container area
+    ///
+    /// This method calculates the position for a centered overlay popup or modal
+    /// that appears on top of other UI components.
+    ///
+    /// # Arguments
+    /// * `container_area` - The area to center the overlay within
+    /// * `overlay_width` - Desired width of the overlay
+    /// * `overlay_height` - Desired height of the overlay
+    ///
+    /// # Returns
+    /// A Rect representing the centered overlay area
+    pub fn get_centered_overlay(container_area: Rect, overlay_width: u16, overlay_height: u16) -> Rect {
+        let actual_width = overlay_width.min(container_area.width);
+        let actual_height = overlay_height.min(container_area.height);
+
+        let x = container_area.x + (container_area.width.saturating_sub(actual_width)) / 2;
+        let y = container_area.y + (container_area.height.saturating_sub(actual_height)) / 2;
+
+        Rect {
+            x,
+            y,
+            width: actual_width,
+            height: actual_height,
+        }
+    }
+
+    /// Get a full-screen overlay area that covers the entire terminal
+    ///
+    /// This method is used for overlays that should take up the full screen,
+    /// such as death screens or full-screen error displays.
+    ///
+    /// # Arguments
+    /// * `frame_size` - The terminal frame size
+    ///
+    /// # Returns
+    /// A Rect representing the full-screen overlay area
+    pub fn get_fullscreen_overlay(frame_size: Rect) -> Rect {
+        frame_size
+    }
+
+    /// Get a popup overlay area positioned over a specific UI component
+    ///
+    /// This method positions an overlay popup relative to a specific UI area,
+    /// ensuring it stays within the terminal boundaries.
+    ///
+    /// # Arguments
+    /// * `target_area` - The area to position the overlay relative to
+    /// * `frame_size` - The terminal frame size (for boundary checking)
+    /// * `popup_width` - Desired width of the popup
+    /// * `popup_height` - Desired height of the popup
+    /// * `position` - Where to position the popup relative to the target
+    ///
+    /// # Returns
+    /// A Rect representing the positioned popup area
+    pub fn get_popup_overlay(
+        target_area: Rect,
+        frame_size: Rect,
+        popup_width: u16,
+        popup_height: u16,
+        position: OverlayPosition,
+    ) -> Rect {
+        let (x, y) = match position {
+            OverlayPosition::Above => {
+                let x = target_area.x + (target_area.width.saturating_sub(popup_width)) / 2;
+                let y = target_area.y.saturating_sub(popup_height);
+                (x, y)
+            }
+            OverlayPosition::Below => {
+                let x = target_area.x + (target_area.width.saturating_sub(popup_width)) / 2;
+                let y = target_area.y + target_area.height;
+                (x, y)
+            }
+            OverlayPosition::Left => {
+                let x = target_area.x.saturating_sub(popup_width);
+                let y = target_area.y + (target_area.height.saturating_sub(popup_height)) / 2;
+                (x, y)
+            }
+            OverlayPosition::Right => {
+                let x = target_area.x + target_area.width;
+                let y = target_area.y + (target_area.height.saturating_sub(popup_height)) / 2;
+                (x, y)
+            }
+            OverlayPosition::Centered => {
+                return Self::get_centered_overlay(target_area, popup_width, popup_height);
+            }
+        };
+
+        // Ensure the popup stays within terminal boundaries
+        let adjusted_x = x.min(frame_size.width.saturating_sub(popup_width));
+        let adjusted_y = y.min(frame_size.height.saturating_sub(popup_height));
+        let actual_width = popup_width.min(frame_size.width.saturating_sub(adjusted_x));
+        let actual_height = popup_height.min(frame_size.height.saturating_sub(adjusted_y));
+
+        Rect {
+            x: adjusted_x,
+            y: adjusted_y,
+            width: actual_width,
+            height: actual_height,
+        }
+    }
+
+    /// Get an error overlay area positioned at the top of the screen
+    ///
+    /// This method provides a consistent position for error overlays that should
+    /// be prominently displayed without completely blocking the main UI.
+    ///
+    /// # Arguments
+    /// * `frame_size` - The terminal frame size
+    /// * `max_height` - Maximum height for the error overlay
+    ///
+    /// # Returns
+    /// A Rect representing the error overlay area
+    pub fn get_error_overlay(frame_size: Rect, max_height: u16) -> Rect {
+        let height = max_height.min(frame_size.height / 3); // Max 1/3 of screen height
+        let width = frame_size.width;
+
+        Rect {
+            x: frame_size.x,
+            y: frame_size.y,
+            width,
+            height,
+        }
+    }
+
+    /// Get a status overlay area positioned at the bottom of the screen
+    ///
+    /// This method provides a consistent position for status overlays such as
+    /// temporary notifications or progress indicators.
+    ///
+    /// # Arguments
+    /// * `frame_size` - The terminal frame size
+    /// * `height` - Height of the status overlay
+    ///
+    /// # Returns
+    /// A Rect representing the status overlay area
+    pub fn get_status_overlay(frame_size: Rect, height: u16) -> Rect {
+        let actual_height = height.min(frame_size.height);
+        let y = frame_size.y + frame_size.height.saturating_sub(actual_height);
+
+        Rect {
+            x: frame_size.x,
+            y,
+            width: frame_size.width,
+            height: actual_height,
+        }
     }
 }
 
@@ -834,5 +997,208 @@ mod tests {
         }
 
         // Completing rapid resizes without panicking demonstrates robust resize handling
+    }
+
+    // QA Tests for Task 17: Overlay Management System
+
+    #[test]
+    fn test_task17_centered_overlay_positioning() {
+        // Test: "Implement overlay positioning system for popups, modals, and overlays using UiLayout overlay management"
+        let container_area = Rect::new(10, 10, 60, 30);
+        let overlay_width = 20;
+        let overlay_height = 10;
+
+        let overlay_area = UiLayout::get_centered_overlay(container_area, overlay_width, overlay_height);
+
+        // Should be centered within the container
+        let expected_x = container_area.x + (container_area.width - overlay_width) / 2;
+        let expected_y = container_area.y + (container_area.height - overlay_height) / 2;
+
+        assert_eq!(overlay_area.x, expected_x, "Overlay should be horizontally centered");
+        assert_eq!(overlay_area.y, expected_y, "Overlay should be vertically centered");
+        assert_eq!(overlay_area.width, overlay_width, "Overlay should maintain requested width");
+        assert_eq!(overlay_area.height, overlay_height, "Overlay should maintain requested height");
+    }
+
+    #[test]
+    fn test_task17_fullscreen_overlay_positioning() {
+        let frame_size = Rect::new(0, 0, 80, 24);
+        let overlay_area = UiLayout::get_fullscreen_overlay(frame_size);
+
+        assert_eq!(overlay_area, frame_size, "Full-screen overlay should match frame size");
+    }
+
+    #[test]
+    fn test_task17_popup_overlay_positioning() {
+        let target_area = Rect::new(20, 10, 30, 5);
+        let frame_size = Rect::new(0, 0, 80, 24);
+        let popup_width = 25;
+        let popup_height = 8;
+
+        // Test centered popup
+        let centered_popup = UiLayout::get_popup_overlay(
+            target_area,
+            frame_size,
+            popup_width,
+            popup_height,
+            OverlayPosition::Centered,
+        );
+
+        assert!(centered_popup.x >= 0 && centered_popup.x + centered_popup.width <= frame_size.width,
+                "Centered popup should fit within frame width");
+        assert!(centered_popup.y >= 0 && centered_popup.y + centered_popup.height <= frame_size.height,
+                "Centered popup should fit within frame height");
+
+        // Test popup above target
+        let above_popup = UiLayout::get_popup_overlay(
+            target_area,
+            frame_size,
+            popup_width,
+            popup_height,
+            OverlayPosition::Above,
+        );
+
+        assert!(above_popup.y <= target_area.y, "Above popup should be positioned above target");
+
+        // Test popup below target
+        let below_popup = UiLayout::get_popup_overlay(
+            target_area,
+            frame_size,
+            popup_width,
+            popup_height,
+            OverlayPosition::Below,
+        );
+
+        assert!(below_popup.y >= target_area.y + target_area.height, "Below popup should be positioned below target");
+    }
+
+    #[test]
+    fn test_task17_error_overlay_positioning() {
+        let frame_size = Rect::new(0, 0, 80, 24);
+        let max_height = 6;
+
+        let error_overlay = UiLayout::get_error_overlay(frame_size, max_height);
+
+        assert_eq!(error_overlay.x, frame_size.x, "Error overlay should start at frame x");
+        assert_eq!(error_overlay.y, frame_size.y, "Error overlay should start at frame y (top)");
+        assert_eq!(error_overlay.width, frame_size.width, "Error overlay should span full width");
+        assert!(error_overlay.height <= max_height, "Error overlay should respect max height");
+        assert!(error_overlay.height <= frame_size.height / 3, "Error overlay should not exceed 1/3 screen height");
+    }
+
+    #[test]
+    fn test_task17_status_overlay_positioning() {
+        let frame_size = Rect::new(0, 0, 80, 24);
+        let height = 3;
+
+        let status_overlay = UiLayout::get_status_overlay(frame_size, height);
+
+        assert_eq!(status_overlay.x, frame_size.x, "Status overlay should start at frame x");
+        assert_eq!(status_overlay.width, frame_size.width, "Status overlay should span full width");
+        assert_eq!(status_overlay.height, height, "Status overlay should have requested height");
+
+        let expected_y = frame_size.y + frame_size.height - height;
+        assert_eq!(status_overlay.y, expected_y, "Status overlay should be positioned at bottom of screen");
+    }
+
+    #[test]
+    fn test_task17_overlay_boundary_constraints() {
+        // Test that overlays stay within terminal boundaries
+        let small_frame = Rect::new(0, 0, 20, 10);
+        let large_overlay_width = 30;
+        let large_overlay_height = 15;
+
+        let overlay = UiLayout::get_centered_overlay(small_frame, large_overlay_width, large_overlay_height);
+
+        assert!(overlay.width <= small_frame.width, "Overlay width should be constrained to frame width");
+        assert!(overlay.height <= small_frame.height, "Overlay height should be constrained to frame height");
+        assert!(overlay.x + overlay.width <= small_frame.width, "Overlay should not exceed frame boundaries");
+        assert!(overlay.y + overlay.height <= small_frame.height, "Overlay should not exceed frame boundaries");
+    }
+
+    #[test]
+    fn test_task17_popup_boundary_adjustments() {
+        // Test popup positioning with boundary adjustments
+        let target_area = Rect::new(70, 20, 10, 3); // Near right edge
+        let frame_size = Rect::new(0, 0, 80, 24);
+        let popup_width = 20;
+        let popup_height = 8;
+
+        let right_popup = UiLayout::get_popup_overlay(
+            target_area,
+            frame_size,
+            popup_width,
+            popup_height,
+            OverlayPosition::Right,
+        );
+
+        // Should be adjusted to fit within frame boundaries
+        assert!(right_popup.x + right_popup.width <= frame_size.width,
+                "Right popup should be adjusted to fit within frame");
+        assert!(right_popup.y + right_popup.height <= frame_size.height,
+                "Right popup should fit within frame height");
+    }
+
+    #[test]
+    fn test_task17_overlay_position_enum() {
+        // Test that all overlay position variants are supported
+        let positions = vec![
+            OverlayPosition::Above,
+            OverlayPosition::Below,
+            OverlayPosition::Left,
+            OverlayPosition::Right,
+            OverlayPosition::Centered,
+        ];
+
+        let target_area = Rect::new(30, 10, 20, 6);
+        let frame_size = Rect::new(0, 0, 80, 24);
+
+        for position in positions {
+            let popup = UiLayout::get_popup_overlay(target_area, frame_size, 15, 5, position.clone());
+
+            // All positions should produce valid rectangles within bounds
+            assert!(popup.width > 0 && popup.height > 0, "Popup should have positive dimensions for {:?}", position);
+            assert!(popup.x + popup.width <= frame_size.width, "Popup should fit within frame width for {:?}", position);
+            assert!(popup.y + popup.height <= frame_size.height, "Popup should fit within frame height for {:?}", position);
+        }
+    }
+
+    #[test]
+    fn test_task17_comprehensive_overlay_system() {
+        // Comprehensive test covering all overlay management acceptance criteria
+        let frame_size = Rect::new(0, 0, 100, 30);
+
+        // Test centered overlay for popups and modals
+        let popup_area = UiLayout::get_centered_overlay(frame_size, 40, 15);
+        assert!(popup_area.x > 0 && popup_area.y > 0, "Centered overlay should not be at origin");
+        assert_eq!(popup_area.width, 40, "Popup should maintain requested width");
+        assert_eq!(popup_area.height, 15, "Popup should maintain requested height");
+
+        // Test full-screen overlay for modals like death screen
+        let fullscreen_area = UiLayout::get_fullscreen_overlay(frame_size);
+        assert_eq!(fullscreen_area, frame_size, "Full-screen overlay should cover entire terminal");
+
+        // Test error overlay for top-positioned error messages
+        let error_area = UiLayout::get_error_overlay(frame_size, 8);
+        assert_eq!(error_area.y, 0, "Error overlay should be positioned at top");
+        assert!(error_area.height <= 10, "Error overlay should respect maximum height constraint");
+
+        // Test status overlay for bottom-positioned notifications
+        let status_area = UiLayout::get_status_overlay(frame_size, 4);
+        assert_eq!(status_area.y, frame_size.height - 4, "Status overlay should be at bottom");
+
+        // Test popup overlay with various positions
+        let target = Rect::new(40, 12, 20, 6);
+        for position in [OverlayPosition::Above, OverlayPosition::Below, OverlayPosition::Centered] {
+            let positioned_popup = UiLayout::get_popup_overlay(target, frame_size, 25, 10, position);
+            assert!(positioned_popup.width > 0 && positioned_popup.height > 0,
+                   "Positioned popup should have valid dimensions");
+        }
+
+        // Test boundary constraint handling
+        let edge_target = Rect::new(90, 25, 10, 5); // Near bottom-right edge
+        let constrained_popup = UiLayout::get_popup_overlay(edge_target, frame_size, 20, 10, OverlayPosition::Right);
+        assert!(constrained_popup.x + constrained_popup.width <= frame_size.width,
+               "Overlay system should handle boundary constraints");
     }
 }
