@@ -69,15 +69,18 @@ fn test_task26_qa_display_mode_cycling_functionality() {
     assert_eq!(mode, StatsDisplayMode::Historical);
 
     mode = mode.cycle_next();
+    assert_eq!(mode, StatsDisplayMode::CareAssessment);
+
+    mode = mode.cycle_next();
     assert_eq!(mode, StatsDisplayMode::Compact); // Back to start
 
     // Verify multiple cycles work
     for _ in 0..10 {
         mode = mode.cycle_next();
     }
-    // After 10 cycles (2.5 full cycles), should be at Detailed
-    // Compact(0) → Standard(1) → Detailed(2) → Historical(3) → Compact(4) → ... → Detailed(10)
-    assert_eq!(mode, StatsDisplayMode::Detailed);
+    // After 10 cycles (2 full cycles), should be at Compact
+    // Compact(0) → Standard(1) → Detailed(2) → Historical(3) → CareAssessment(4) → Compact(5) → Standard(6) → Detailed(7) → Historical(8) → CareAssessment(9) → Compact(10)
+    assert_eq!(mode, StatsDisplayMode::Compact);
 }
 
 #[test]
@@ -103,8 +106,8 @@ fn test_task26_qa_display_manager_stats_display_mode_integration() {
 
     // Test cycling through DisplayManager
     let new_mode = display_manager.cycle_stats_display_mode();
-    assert_eq!(new_mode, StatsDisplayMode::Compact);
-    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Compact);
+    assert_eq!(new_mode, StatsDisplayMode::CareAssessment);
+    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::CareAssessment);
 }
 
 #[test]
@@ -206,17 +209,18 @@ fn test_task26_qa_stats_display_mode_boundary_conditions() {
         modes_seen.push(mode.clone());
     }
 
-    // Verify we see all 4 modes multiple times
+    // Verify we see all 5 modes multiple times
     assert!(modes_seen.contains(&StatsDisplayMode::Compact));
     assert!(modes_seen.contains(&StatsDisplayMode::Standard));
     assert!(modes_seen.contains(&StatsDisplayMode::Detailed));
     assert!(modes_seen.contains(&StatsDisplayMode::Historical));
+    assert!(modes_seen.contains(&StatsDisplayMode::CareAssessment));
 
-    // Verify pattern consistency - every 4th cycle should return to the same mode
-    for i in (0..modes_seen.len()).step_by(4) {
-        if i + 4 < modes_seen.len() {
-            assert_eq!(modes_seen[i], modes_seen[i + 4],
-                      "Mode cycling should be consistent every 4 cycles");
+    // Verify pattern consistency - every 5th cycle should return to the same mode
+    for i in (0..modes_seen.len()).step_by(5) {
+        if i + 5 < modes_seen.len() {
+            assert_eq!(modes_seen[i], modes_seen[i + 5],
+                      "Mode cycling should be consistent every 5 cycles");
         }
     }
 }
@@ -237,6 +241,7 @@ fn test_task26_qa_render_integration_compatibility() {
         StatsDisplayMode::Standard,
         StatsDisplayMode::Detailed,
         StatsDisplayMode::Historical,
+        StatsDisplayMode::CareAssessment,
     ];
 
     for mode in modes {
@@ -261,12 +266,14 @@ fn test_task26_qa_complete_acceptance_criteria() {
     let standard = StatsDisplayMode::Standard;
     let detailed = StatsDisplayMode::Detailed;
     let historical = StatsDisplayMode::Historical;
+    let care_assessment = StatsDisplayMode::CareAssessment;
 
     // All variants should be distinct
     assert_ne!(compact, standard);
     assert_ne!(standard, detailed);
     assert_ne!(detailed, historical);
-    assert_ne!(historical, compact);
+    assert_ne!(historical, care_assessment);
+    assert_ne!(care_assessment, compact);
 
     // 2. Verify cycling functionality between different modes
     let mut mode = StatsDisplayMode::Compact;
@@ -274,6 +281,7 @@ fn test_task26_qa_complete_acceptance_criteria() {
         StatsDisplayMode::Standard,
         StatsDisplayMode::Detailed,
         StatsDisplayMode::Historical,
+        StatsDisplayMode::CareAssessment,
         StatsDisplayMode::Compact, // Back to start
     ];
 
@@ -287,10 +295,10 @@ fn test_task26_qa_complete_acceptance_criteria() {
     assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Standard); // Default
 
     // Test that cycling works through DisplayManager
-    for _ in 0..4 {
+    for _ in 0..5 {
         display_manager.cycle_stats_display_mode();
     }
-    // After 4 cycles, should be back to Standard
+    // After 5 cycles, should be back to Standard
     assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Standard);
 
     // 4. Verify StatsPanel integration
@@ -300,7 +308,7 @@ fn test_task26_qa_complete_acceptance_criteria() {
 
     // Verify render_with_mode method exists for all modes (compilation test)
     // This verifies the integration between DisplayManager and StatsPanel
-    for mode in [compact, standard, detailed, historical] {
+    for mode in [compact, standard, detailed, historical, care_assessment] {
         // Method should exist and be callable (we can't test actual rendering without terminal)
         let _description = mode.description(); // Verify method exists
         assert!(!_description.is_empty());

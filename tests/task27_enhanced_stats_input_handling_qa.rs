@@ -110,11 +110,15 @@ fn test_task27_qa_display_manager_stats_mode_cycling() {
     assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Historical);
 
     let third_cycle = display_manager.cycle_stats_display_mode();
-    assert_eq!(third_cycle, StatsDisplayMode::Compact);
-    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Compact);
+    assert_eq!(third_cycle, StatsDisplayMode::CareAssessment);
+    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::CareAssessment);
 
     let fourth_cycle = display_manager.cycle_stats_display_mode();
-    assert_eq!(fourth_cycle, StatsDisplayMode::Standard); // Back to start
+    assert_eq!(fourth_cycle, StatsDisplayMode::Compact);
+    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Compact);
+
+    let fifth_cycle = display_manager.cycle_stats_display_mode();
+    assert_eq!(fifth_cycle, StatsDisplayMode::Standard); // Back to start
     assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Standard);
 }
 
@@ -279,8 +283,8 @@ fn test_task27_qa_stats_display_mode_state_persistence() {
         display_manager.cycle_stats_display_mode();
     }
 
-    // After 3 cycles: Standard → Detailed → Historical → Compact
-    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::Compact);
+    // After 3 cycles: Standard → Detailed → Historical → CareAssessment
+    assert_eq!(display_manager.get_stats_display_mode(), &StatsDisplayMode::CareAssessment);
 
     // Simulate S press (detailed view)
     let s_action = process_key_input(KeyCode::Char('s'));
