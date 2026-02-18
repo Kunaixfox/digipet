@@ -654,8 +654,7 @@ impl DisplayManager {
 
         // Always render all components — ratatui clears the buffer each frame
         // and diffs internally, so skipping components makes them disappear.
-        let title_area = UiLayout::get_title_area(frame.size());
-        self.render_title(frame, title_area);
+        self.render_title(frame, self.ui_layout.title_area);
         self.render_pet_display_responsive(frame, self.ui_layout.pet_display, save_data, &render_config);
         self.render_stats_responsive(frame, self.ui_layout.stats_area, &save_data.pet, &render_config);
         self.render_actions_responsive(frame, self.ui_layout.actions_area, &render_config);

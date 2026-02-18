@@ -9,6 +9,8 @@ use ratatui::{
 /// Core UI layout areas that represent distinct sections of the interface
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiLayout {
+    /// Area for displaying the application title/header
+    pub title_area: Rect,
     /// Area for displaying the pet sprite and basic status
     pub pet_display: Rect,
     /// Area for showing detailed pet statistics
@@ -43,6 +45,7 @@ impl UiLayout {
             .split(frame_size);
 
         Self {
+            title_area: main_chunks[0],
             pet_display: main_chunks[1],
             stats_area: main_chunks[2],
             actions_area: main_chunks[3],
@@ -52,6 +55,10 @@ impl UiLayout {
 
     /// Get the title/header area rectangle
     /// This is the top area for displaying the application title
+    ///
+    /// **Deprecated**: Use `UiLayout::new(frame_size).title_area` instead
+    /// for better integration with the layout system.
+    #[allow(dead_code)]
     pub fn get_title_area(frame_size: Rect) -> Rect {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -68,6 +75,7 @@ impl UiLayout {
     /// Validate that all layout areas are properly sized and positioned
     pub fn is_valid(&self) -> bool {
         // Check that all areas have positive dimensions
+        self.title_area.width > 0 && self.title_area.height > 0 &&
         self.pet_display.width > 0 && self.pet_display.height > 0 &&
         self.stats_area.width > 0 && self.stats_area.height > 0 &&
         self.actions_area.width > 0 && self.actions_area.height > 0 &&
@@ -93,6 +101,7 @@ impl UiLayout {
     /// This method is designed to handle terminal resize events gracefully.
     pub fn update_for_resize(&mut self, new_frame_size: Rect) {
         let new_layout = Self::new(new_frame_size);
+        self.title_area = new_layout.title_area;
         self.pet_display = new_layout.pet_display;
         self.stats_area = new_layout.stats_area;
         self.actions_area = new_layout.actions_area;
@@ -105,6 +114,7 @@ impl UiLayout {
     /// This method provides fine-grained control during resize events.
     pub fn update_for_resize_with_config(&mut self, new_frame_size: Rect, config: &LayoutConfig) {
         let new_layout = Self::with_config(new_frame_size, config);
+        self.title_area = new_layout.title_area;
         self.pet_display = new_layout.pet_display;
         self.stats_area = new_layout.stats_area;
         self.actions_area = new_layout.actions_area;
@@ -117,6 +127,8 @@ impl UiLayout {
     /// within the given frame size, indicating a resize is needed.
     pub fn needs_resize_update(&self, current_frame_size: Rect) -> bool {
         // Check if any area extends beyond the current frame boundaries
+        self.title_area.x + self.title_area.width > current_frame_size.width ||
+        self.title_area.y + self.title_area.height > current_frame_size.height ||
         self.pet_display.x + self.pet_display.width > current_frame_size.width ||
         self.pet_display.y + self.pet_display.height > current_frame_size.height ||
         self.stats_area.x + self.stats_area.width > current_frame_size.width ||
@@ -191,6 +203,7 @@ impl UiLayout {
             .split(frame_size);
 
         Self {
+            title_area: main_chunks[0],
             pet_display: main_chunks[1],
             stats_area: main_chunks[2],
             actions_area: main_chunks[3],
