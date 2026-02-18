@@ -260,6 +260,7 @@ struct RenderConfig {
     /// Whether to show detailed statistics information
     show_detailed_stats: bool,
     /// Whether to show extended action information
+    #[allow(dead_code)]
     show_extended_actions: bool,
     /// Whether to use compact message display
     use_compact_messages: bool,
@@ -762,7 +763,8 @@ impl DisplayManager {
         self.render_actions_responsive(frame, self.ui_layout.actions_area, &render_config);
 
         if let Some(message) = &self.current_message {
-            self.render_status_message_responsive(frame, self.ui_layout.messages_area, message, &render_config);
+            let message_clone = message.clone();
+            self.render_status_message_responsive(frame, self.ui_layout.messages_area, &message_clone, &render_config);
         } else {
             self.render_help_responsive(frame, self.ui_layout.messages_area, &render_config);
         }

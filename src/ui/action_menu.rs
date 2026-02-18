@@ -63,6 +63,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// A new ActionMenu instance without borders
+    #[allow(dead_code)]
     pub fn without_borders(area: Rect) -> Self {
         let actions = PlayerAction::all_actions().to_vec();
         let action_count = actions.len();
@@ -99,6 +100,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// Self for method chaining
+    #[allow(dead_code)]
     pub fn with_availability_indicators(mut self, show_indicators: bool) -> Self {
         self.show_availability_indicators = show_indicators;
         self
@@ -108,6 +110,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// A slice of all PlayerActions shown in the menu
+    #[allow(dead_code)]
     pub fn get_actions(&self) -> &[PlayerAction] {
         &self.actions
     }
@@ -116,6 +119,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// The currently selected PlayerAction, or None if nothing is selected
+    #[allow(dead_code)]
     pub fn get_selected_action(&self) -> Option<PlayerAction> {
         if self.selected_index < self.actions.len() {
             Some(self.actions[self.selected_index])
@@ -128,11 +132,13 @@ impl ActionMenu {
     ///
     /// # Returns
     /// The zero-based index of the selected action
+    #[allow(dead_code)]
     pub fn get_selected_index(&self) -> usize {
         self.selected_index
     }
 
     /// Move selection to the next action (wrapping around to start)
+    #[allow(dead_code)]
     pub fn select_next(&mut self) {
         if !self.actions.is_empty() {
             self.selected_index = (self.selected_index + 1) % self.actions.len();
@@ -141,6 +147,7 @@ impl ActionMenu {
     }
 
     /// Move selection to the previous action (wrapping around to end)
+    #[allow(dead_code)]
     pub fn select_previous(&mut self) {
         if !self.actions.is_empty() {
             self.selected_index = if self.selected_index == 0 {
@@ -156,6 +163,7 @@ impl ActionMenu {
     ///
     /// # Arguments
     /// * `index` - The index to select (will be clamped to valid range)
+    #[allow(dead_code)]
     pub fn select_by_index(&mut self, index: usize) {
         if !self.actions.is_empty() {
             self.selected_index = index.min(self.actions.len() - 1);
@@ -254,6 +262,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// A formatted string listing all actions with their numbers
+    #[allow(dead_code)]
     pub fn get_actions_text(&self) -> String {
         self.actions
             .iter()
@@ -267,6 +276,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// The description of the selected action, or empty string if none selected
+    #[allow(dead_code)]
     pub fn get_selected_action_description(&self) -> String {
         if let Some(action) = self.get_selected_action() {
             action.description().to_string()
@@ -282,6 +292,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// true if the area can display all actions, false otherwise
+    #[allow(dead_code)]
     pub fn can_display_all_actions(&self) -> bool {
         let effective_height = if self.show_borders {
             self.area.height.saturating_sub(2)
@@ -311,6 +322,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// The rectangular area currently used for rendering
+    #[allow(dead_code)]
     pub fn get_area(&self) -> Rect {
         self.area
     }
@@ -319,6 +331,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// The rectangular area available for content rendering
+    #[allow(dead_code)]
     pub fn get_content_area(&self) -> Rect {
         if self.show_borders {
             Rect {
@@ -339,6 +352,7 @@ impl ActionMenu {
     ///
     /// # Arguments
     /// * `pet` - The pet to check action availability against
+    #[allow(dead_code)]
     pub fn update_action_availability(&mut self, pet: &crate::pet::Pet) {
         self.action_availability = self.actions
             .iter()
@@ -354,6 +368,7 @@ impl ActionMenu {
     /// # Arguments
     /// * `pet` - The pet to check action availability against
     /// * `cooldowns` - The action cooldowns tracker
+    #[allow(dead_code)]
     pub fn update_action_availability_with_cooldowns(&mut self, pet: &crate::pet::Pet, cooldowns: &crate::actions::ActionCooldowns) {
         self.action_availability = self.actions
             .iter()
@@ -387,6 +402,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// Option containing (is_enabled, status_message) if index is valid
+    #[allow(dead_code)]
     pub fn get_action_availability(&self, action_index: usize) -> Option<(bool, &str)> {
         self.action_availability
             .get(action_index)
@@ -397,6 +413,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// true if the selected action is available, false if disabled or no selection
+    #[allow(dead_code)]
     pub fn is_selected_action_available(&self) -> bool {
         self.get_action_availability(self.selected_index)
             .map(|(enabled, _)| enabled)
@@ -407,6 +424,7 @@ impl ActionMenu {
     ///
     /// # Returns
     /// The status message for the selected action, or empty string if no selection
+    #[allow(dead_code)]
     pub fn get_selected_action_status(&self) -> String {
         self.get_action_availability(self.selected_index)
             .map(|(_, message)| message.to_string())

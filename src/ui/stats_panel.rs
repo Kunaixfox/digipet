@@ -48,6 +48,7 @@ impl StatsPanel {
     ///
     /// # Returns
     /// A new StatsPanel instance without borders
+    #[allow(dead_code)]
     pub fn without_borders(area: Rect) -> Self {
         Self {
             area,
@@ -253,6 +254,7 @@ impl StatsPanel {
     ///
     /// # Returns
     /// A string with all statistics formatted for display
+    #[allow(dead_code)]
     pub fn get_stats_summary(&self, pet: &Pet) -> String {
         format!(
             "Health: {} | Happiness: {} | Hunger: {} | Energy: {} | Cleanliness: {}",
@@ -267,6 +269,7 @@ impl StatsPanel {
     ///
     /// # Returns
     /// true if the area can display all statistics, false otherwise
+    #[allow(dead_code)]
     pub fn can_display_all_stats(&self) -> bool {
         let effective_height = if self.show_borders {
             self.area.height.saturating_sub(2)
@@ -296,6 +299,7 @@ impl StatsPanel {
     ///
     /// # Returns
     /// The rectangular area currently used for rendering
+    #[allow(dead_code)]
     pub fn get_area(&self) -> Rect {
         self.area
     }
@@ -304,6 +308,7 @@ impl StatsPanel {
     ///
     /// # Returns
     /// The rectangular area available for content rendering
+    #[allow(dead_code)]
     pub fn get_content_area(&self) -> Rect {
         if self.show_borders {
             Rect {

@@ -45,6 +45,7 @@ impl PetDisplay {
     ///
     /// # Returns
     /// A new PetDisplay instance without borders
+    #[allow(dead_code)]
     pub fn without_borders(area: Rect) -> Self {
         Self {
             area,
@@ -159,6 +160,7 @@ impl PetDisplay {
     ///
     /// # Returns
     /// A tuple of (width, height) representing the available space for sprite rendering
+    #[allow(dead_code)]
     pub fn get_sprite_area_dimensions(&self) -> (u16, u16) {
         if self.show_borders {
             // Account for borders (2 characters width, 2 lines height)
@@ -177,6 +179,7 @@ impl PetDisplay {
     ///
     /// # Returns
     /// true if the area can accommodate sprites, false otherwise
+    #[allow(dead_code)]
     pub fn can_display_sprite(&self) -> bool {
         let (width, height) = self.get_sprite_area_dimensions();
 
@@ -199,6 +202,7 @@ impl PetDisplay {
     ///
     /// # Returns
     /// The rectangular area currently used for rendering
+    #[allow(dead_code)]
     pub fn get_area(&self) -> Rect {
         self.area
     }
