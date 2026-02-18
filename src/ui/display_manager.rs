@@ -1318,30 +1318,32 @@ mod tests {
         let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
         let mut pet = create_test_pet();
 
-        // Initial update should mark everything as dirty (but flags are cleared after needs_update)
-        manager.needs_update(&pet);
-        // Note: dirty flags are now cleared after needs_update determines update is needed
-        // So we check the has_dirty_components before clearing instead
-        let has_dirty = manager.dirty_components.full_redraw ||
-                       manager.dirty_components.pet_display ||
-                       manager.dirty_components.stats_display ||
-                       manager.dirty_components.actions_display ||
-                       manager.dirty_components.status_display;
-        // The update occurred, so the system detected that a full redraw was needed initially
-        assert!(!has_dirty, "Dirty flags should be cleared after needs_update processes them");
-
-        // Clear flags and make specific change
+        // Clear initial state to start fresh (constructor sets full_redraw=true)
         manager.clear_dirty_flags();
-        thread::sleep(Duration::from_millis(2));
+        thread::sleep(Duration::from_millis(2)); // Ensure time passes for refresh interval
 
-        // Change only stats
+        // Change only stats to test selective flagging
         pet.set_health(30);
         let needs_update = manager.needs_update(&pet);
 
-        // Since we detect changes and clear dirty flags, verify the update was triggered by the change
+        // Since we detect changes, verify the update was triggered by the change
         assert!(needs_update, "Stats change should trigger update");
-        // After needs_update, dirty flags should be cleared, so we can't directly test them
-        // Instead, we test that selective updating logic works by ensuring no full redraw was needed
+
+        // Verify that only stats-related dirty flag is set (selective rendering)
+        assert!(manager.dirty_components.stats_display, "Stats display should be marked dirty");
+        assert!(!manager.dirty_components.full_redraw, "Full redraw should not be needed for stats-only change");
+
+        // Clear flags again and test pet state change
+        manager.clear_dirty_flags();
+        thread::sleep(Duration::from_millis(2));
+
+        // Change pet state (evolution) to test different flag
+        pet.evolution_stage = crate::evolution::EvolutionStage::Adult;
+        let needs_update2 = manager.needs_update(&pet);
+
+        assert!(needs_update2, "Evolution change should trigger update");
+        assert!(manager.dirty_components.pet_display, "Pet display should be marked dirty for evolution change");
+        assert!(!manager.dirty_components.stats_display, "Stats display should not be dirty for evolution-only change");
     }
 
     #[test]
