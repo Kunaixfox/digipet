@@ -162,13 +162,13 @@ mod task_27_integration_qa_tests {
                 encountered_modes.push(new_mode);
             }
 
-            // If we've encountered all four modes, break early
-            if encountered_modes.len() >= 4 {
+            // If we've encountered all five modes, break early (system now has 5 modes including CareAssessment)
+            if encountered_modes.len() >= 5 {
                 break;
             }
         }
 
-        // Verify that cycling can reach all display modes
+        // Verify that cycling can reach all display modes (updated for 5-mode system)
         assert!(encountered_modes.contains(&StatsDisplayMode::Compact),
             "Cycling should make Compact mode reachable");
         assert!(encountered_modes.contains(&StatsDisplayMode::Standard),
@@ -177,6 +177,8 @@ mod task_27_integration_qa_tests {
             "Cycling should make Detailed mode reachable");
         assert!(encountered_modes.contains(&StatsDisplayMode::Historical),
             "Cycling should make Historical mode reachable");
+        assert!(encountered_modes.contains(&StatsDisplayMode::CareAssessment),
+            "Cycling should make CareAssessment mode reachable");
     }
 
     #[test]
@@ -282,7 +284,7 @@ mod task_27_integration_qa_tests {
         assert_eq!(input_action, InputAction::CycleStatsDisplayMode);
 
         let cycled_mode = display_manager.cycle_stats_display_mode();
-        assert!(matches!(cycled_mode, StatsDisplayMode::Compact | StatsDisplayMode::Standard | StatsDisplayMode::Detailed | StatsDisplayMode::Historical),
+        assert!(matches!(cycled_mode, StatsDisplayMode::Compact | StatsDisplayMode::Standard | StatsDisplayMode::Detailed | StatsDisplayMode::Historical | StatsDisplayMode::CareAssessment),
             "Stats display cycling should work with pet state data");
     }
 
