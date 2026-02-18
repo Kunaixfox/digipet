@@ -58,7 +58,6 @@ impl EvolutionPopup {
     ///
     /// # Returns
     /// A new EvolutionPopup instance with custom duration
-    #[allow(dead_code)]
     pub fn with_duration(area: Rect, duration: Duration) -> Self {
         let mut popup = Self::new(area);
         popup.display_duration = duration;
@@ -73,7 +72,6 @@ impl EvolutionPopup {
     ///
     /// # Returns
     /// A new EvolutionPopup instance with custom title
-    #[allow(dead_code)]
     pub fn with_title(area: Rect, title: String) -> Self {
         let mut popup = Self::new(area);
         popup.title = title;
@@ -140,7 +138,6 @@ impl EvolutionPopup {
     ///
     /// # Returns
     /// The current display area
-    #[allow(dead_code)]
     pub fn get_area(&self) -> Rect {
         self.area
     }
@@ -149,7 +146,6 @@ impl EvolutionPopup {
     ///
     /// # Arguments
     /// * `show_borders` - Whether to show borders
-    #[allow(dead_code)]
     pub fn set_show_borders(&mut self, show_borders: bool) {
         self.show_borders = show_borders;
     }
@@ -158,7 +154,6 @@ impl EvolutionPopup {
     ///
     /// # Returns
     /// The evolution stage that triggered this popup
-    #[allow(dead_code)]
     pub fn get_evolved_stage(&self) -> EvolutionStage {
         self.evolved_stage
     }
@@ -167,7 +162,6 @@ impl EvolutionPopup {
     ///
     /// # Returns
     /// Remaining display time, or None if popup is not active
-    #[allow(dead_code)]
     pub fn get_remaining_time(&self) -> Option<Duration> {
         if !self.is_active {
             return None;
