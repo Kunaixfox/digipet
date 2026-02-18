@@ -1718,6 +1718,7 @@ impl DisplayManager {
     ///
     /// # Arguments
     /// * `pet` - The pet to check action availability against
+    #[allow(dead_code)]
     pub fn update_action_availability(&mut self, pet: &crate::pet::Pet) {
         if let Some(ref mut action_menu) = self.action_menu {
             if let Some(ref cooldowns) = self.action_cooldowns {
@@ -1732,6 +1733,7 @@ impl DisplayManager {
     ///
     /// # Returns
     /// Optional reference to the action cooldowns tracker
+    #[allow(dead_code)]
     pub fn get_action_cooldowns(&self) -> Option<&crate::actions::ActionCooldowns> {
         self.action_cooldowns.as_ref()
     }
@@ -1740,6 +1742,7 @@ impl DisplayManager {
     ///
     /// # Returns
     /// Optional mutable reference to the action cooldowns tracker
+    #[allow(dead_code)]
     pub fn get_action_cooldowns_mut(&mut self) -> Option<&mut crate::actions::ActionCooldowns> {
         self.action_cooldowns.as_mut()
     }
