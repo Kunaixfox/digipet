@@ -21,7 +21,7 @@ mod input;
 
 use pet::Pet;
 use save::{SaveData, SaveError};
-use ui::{DisplayManager, StartupScreen, LoadingState};
+use ui::{DisplayManager, StartupScreen, LoadingState, ErrorHandler, RecoveryResult};
 use terminal::TerminalEvent;
 
 /// Global flag to indicate when the application should shut down
@@ -132,19 +132,41 @@ fn run_game_loop(save_data: &mut SaveData) {
 
 /// Run the TUI with integrated startup screen for save/load operations (Task 84 implementation)
 fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize terminal
-    let mut terminal = terminal::init_tui()?;
+    // Create global ErrorHandler instance for TUI operations
+    let mut error_handler = ErrorHandler::new();
+
+    // Initialize terminal with error handling
+    let mut terminal = match terminal::init_tui() {
+        Ok(terminal) => terminal,
+        Err(e) => {
+            let _ = error_handler.handle_system_error(
+                format!("Failed to initialize terminal: {}", e),
+                ui::ErrorSeverity::Critical
+            );
+            return Err(Box::new(e));
+        }
+    };
 
     // Run the TUI logic, ensuring terminal cleanup happens even on error
-    let result = run_tui_inner(&mut terminal);
+    let result = run_tui_inner(&mut terminal, &mut error_handler);
 
     // Always cleanup terminal before returning
-    terminal::cleanup_tui()?;
+    if let Err(e) = terminal::cleanup_tui() {
+        let _ = error_handler.handle_system_error(
+            format!("Failed to cleanup terminal: {}", e),
+            ui::ErrorSeverity::Warning
+        );
+        return Err(Box::new(e));
+    }
+
     result
 }
 
 /// Inner TUI logic separated so terminal cleanup is guaranteed
-fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stderr>>) -> Result<(), Box<dyn std::error::Error>> {
+fn run_tui_inner(
+    terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stderr>>,
+    error_handler: &mut ErrorHandler
+) -> Result<(), Box<dyn std::error::Error>> {
     // Create startup screen
     let mut startup_screen = StartupScreen::new();
     let mut save_data: Option<SaveData> = None;
@@ -180,7 +202,7 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
                     }
                     KeyCode::Enter => {
                         if !startup_screen.is_loading() {
-                            // Execute selected option
+                            // Execute selected option with error handling
                             match startup_screen.execute_selected_option() {
                                 Ok(data) => {
                                     save_data = Some(data);
@@ -188,13 +210,28 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
                                     thread::sleep(Duration::from_millis(1500));
                                     break; // Move to main game
                                 }
-                                Err(_error) => {
-                                    // Error state is already set in startup_screen
-                                    // User can press Enter again to recover with new game
+                                Err(error) => {
+                                    // Handle startup errors through global error handler
+                                    let recovery_result = error_handler.handle_save_error(&error, Some(&mut startup_screen));
+                                    match recovery_result {
+                                        RecoveryResult::Success { .. } => {
+                                            // Recovery succeeded, startup_screen state updated automatically
+                                        }
+                                        RecoveryResult::Failed { message, .. } => {
+                                            error_handler.handle_system_error(
+                                                format!("Startup recovery failed: {}", message),
+                                                ui::ErrorSeverity::Critical
+                                            );
+                                        }
+                                        RecoveryResult::RequiresUserAction { .. } => {
+                                            // Error state is already set in startup_screen
+                                            // User can press Enter again to recover with new game
+                                        }
+                                    }
                                 }
                             }
                         } else if matches!(startup_screen.get_loading_state(), LoadingState::Error(_)) {
-                            // User pressed Enter on error screen - recover with new game
+                            // User pressed Enter on error screen - recover with new game through error handler
                             match startup_screen.recover_with_new_game() {
                                 Ok(data) => {
                                     save_data = Some(data);
@@ -203,7 +240,22 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
                                     break; // Move to main game
                                 }
                                 Err(e) => {
-                                    return Err(Box::new(e));
+                                    let recovery_result = error_handler.handle_save_error(&e, Some(&mut startup_screen));
+                                    match recovery_result {
+                                        RecoveryResult::Success { .. } => {
+                                            // Recovery might have succeeded, continue
+                                        }
+                                        RecoveryResult::Failed { message, .. } => {
+                                            error_handler.handle_system_error(
+                                                format!("New game recovery failed: {}", message),
+                                                ui::ErrorSeverity::Critical
+                                            );
+                                            return Err(Box::new(e));
+                                        }
+                                        RecoveryResult::RequiresUserAction { .. } => {
+                                            // Continue allowing user interaction
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -237,12 +289,24 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
         // Hide startup screen for the main game
         startup_screen.hide();
 
-        // Run main TUI game loop
-        run_tui_mode(terminal, &mut save_data)?;
+        // Run main TUI game loop with error handler
+        run_tui_mode(terminal, &mut save_data, error_handler)?;
 
-        // Save on exit
+        // Save on exit with error handling
         if let Err(e) = save_pet_on_exit(&save_data) {
-            return Err(Box::new(e));
+            let recovery_result = error_handler.handle_save_error(&e, None);
+            match recovery_result {
+                RecoveryResult::Success { .. } => {
+                    // Recovery succeeded, continue normal exit
+                }
+                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                    error_handler.handle_system_error(
+                        format!("Failed to save on exit: {}", message),
+                        ui::ErrorSeverity::Critical
+                    );
+                    return Err(Box::new(e));
+                }
+            }
         }
     }
 
@@ -250,7 +314,11 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
 }
 
 /// Run the TUI version of the game with ratatui event loop
-fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stderr>>, save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Error>> {
+fn run_tui_mode(
+    terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stderr>>,
+    save_data: &mut SaveData,
+    error_handler: &mut ErrorHandler
+) -> Result<(), Box<dyn std::error::Error>> {
     // Create display manager for real-time UI updates
     let mut display_manager = DisplayManager::new();
 
@@ -279,10 +347,25 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
         // Check if display needs updating based on pet state changes
         let _needs_update = display_manager.needs_update(&save_data.pet);
 
-        // Draw the UI using DisplayManager
-        terminal.draw(|f| {
+        // Draw the UI using DisplayManager with error handling
+        if let Err(e) = terminal.draw(|f| {
             display_manager.render_display(f, save_data);
-        })?;
+            // Render error handler overlay if there are errors
+            error_handler.render(f);
+        }) {
+            let recovery_result = error_handler.handle_system_error(
+                format!("TUI rendering error: {}", e),
+                ui::ErrorSeverity::Warning
+            );
+            match recovery_result {
+                RecoveryResult::Success { .. } => {
+                    // Continue with rendering
+                }
+                RecoveryResult::Failed { .. } | RecoveryResult::RequiresUserAction { .. } => {
+                    return Err(Box::new(e));
+                }
+            }
+        }
 
         // Handle events with timeout
         if terminal::has_event()? {
@@ -292,11 +375,14 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
                         break;
                     }
 
-                    // Handle action keys (1-5) with actual pet action execution
+                    // Handle action keys (1-5) with actual pet action execution and error handling
                     if input::can_execute_action_from_key(key) {
                     let action_result = input::execute_action_from_key(key, &mut save_data.pet, &mut action_cooldowns);
 
                     if let Some(result) = action_result {
+                        // Handle action execution result through error handler
+                        let recovery_result = error_handler.handle_action_execution_error(&result);
+
                         // Update display manager with latest cooldowns after action execution
                         display_manager.set_action_cooldowns(action_cooldowns.clone());
 
@@ -311,28 +397,53 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
                                 save_data.update_timestamp();
                                 display_manager.force_refresh();
                             }
-                            actions::DetailedActionResult::Failed { message } => {
-                                // Show error message in UI
-                                let status_message = ui::StatusMessage::action_result(message, true);
-                                display_manager.add_message(status_message, Duration::from_secs(3));
+                            actions::DetailedActionResult::Failed { message: _ } => {
+                                // Convert error handler recovery result to status message
+                                let status_msg = error_handler.recovery_result_to_status_message(&recovery_result);
+                                display_manager.add_message(status_msg, Duration::from_secs(3));
 
                                 // Still refresh display to show any error indicators
                                 display_manager.force_refresh();
                             }
                         }
+                    } else {
+                        // Handle invalid action input
+                        let recovery_result = error_handler.handle_input_error(
+                            format!("Cannot execute action for key: {:?}", key)
+                        );
+                        let status_msg = error_handler.recovery_result_to_status_message(&recovery_result);
+                        display_manager.add_message(status_msg, Duration::from_secs(2));
                     }
                     }
                 }
                 TerminalEvent::Resize { width, height } => {
-                    // Handle terminal resize during main game
+                    // Handle terminal resize during main game with error handling
                     let new_size = ratatui::layout::Rect::new(0, 0, width, height);
                     display_manager.handle_resize(new_size);
+
+                    // Handle resize through error handler for recovery
+                    let recovery_result = error_handler.handle_terminal_resize();
+                    match recovery_result {
+                        RecoveryResult::Success { message } => {
+                            let status_message = ui::StatusMessage::system(message, false);
+                            display_manager.add_message(status_message, Duration::from_secs(1));
+                        }
+                        RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                            error_handler.handle_system_error(
+                                format!("Resize handling failed: {}", message),
+                                ui::ErrorSeverity::Warning
+                            );
+                        }
+                    }
                 }
                 TerminalEvent::Other => {
                     // Ignore other events during main game
                 }
             }
         }
+
+        // Update error handler to handle expired errors
+        error_handler.update();
 
         // Update pet periodically (every ~100ms for smooth updates)
         thread::sleep(Duration::from_millis(100));
