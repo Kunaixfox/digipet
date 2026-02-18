@@ -22,6 +22,7 @@ mod input;
 use pet::Pet;
 use save::{SaveData, SaveError};
 use ui::{DisplayManager, StartupScreen, LoadingState};
+use terminal::TerminalEvent;
 
 /// Global flag to indicate when the application should shut down
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -158,14 +159,15 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
 
         // Handle events
         if terminal::has_event()? {
-            if let Some(key) = terminal::read_key_event()? {
-                if terminal::is_quit_key(key) {
-                    break;
-                }
+            match terminal::read_event()? {
+                TerminalEvent::Key(key) => {
+                    if terminal::is_quit_key(key) {
+                        break;
+                    }
 
-                // Handle startup screen navigation and selection
-                use crossterm::event::KeyCode;
-                match key {
+                    // Handle startup screen navigation and selection
+                    use crossterm::event::KeyCode;
+                    match key {
                     KeyCode::Up => {
                         if !startup_screen.is_loading() {
                             startup_screen.select_previous();
@@ -207,6 +209,16 @@ fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBac
                         }
                     }
                     _ => {}
+                    }
+                }
+                TerminalEvent::Resize { width, height } => {
+                    // Handle terminal resize during startup
+                    // StartupScreen will automatically adapt to new size on next render
+                    // Force a refresh to ensure the display updates immediately
+                    let _ = (width, height); // Use variables to avoid warnings
+                }
+                TerminalEvent::Other => {
+                    // Ignore other events during startup
                 }
             }
         }
@@ -271,13 +283,14 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
 
         // Handle events with timeout
         if terminal::has_event()? {
-            if let Some(key) = terminal::read_key_event()? {
-                if terminal::is_quit_key(key) {
-                    break;
-                }
+            match terminal::read_event()? {
+                TerminalEvent::Key(key) => {
+                    if terminal::is_quit_key(key) {
+                        break;
+                    }
 
-                // Handle action keys (1-5) with actual pet action execution
-                if input::can_execute_action_from_key(key) {
+                    // Handle action keys (1-5) with actual pet action execution
+                    if input::can_execute_action_from_key(key) {
                     let action_result = input::execute_action_from_key(key, &mut save_data.pet, &mut action_cooldowns);
 
                     if let Some(result) = action_result {
@@ -302,6 +315,15 @@ fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBack
                             }
                         }
                     }
+                    }
+                }
+                TerminalEvent::Resize { width, height } => {
+                    // Handle terminal resize during main game
+                    let new_size = ratatui::layout::Rect::new(0, 0, width, height);
+                    display_manager.handle_resize(new_size);
+                }
+                TerminalEvent::Other => {
+                    // Ignore other events during main game
                 }
             }
         }

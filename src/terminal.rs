@@ -140,6 +140,7 @@ pub fn read_event() -> Result<TerminalEvent, io::Error> {
 ///
 /// Blocks until a keyboard event is available and returns it.
 /// Returns None if the event is not a keyboard event.
+#[allow(dead_code)]
 pub fn read_key_event() -> Result<Option<KeyCode>, io::Error> {
     match read_event()? {
         TerminalEvent::Key(key) => Ok(Some(key)),

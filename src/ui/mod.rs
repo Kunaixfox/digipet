@@ -57,6 +57,8 @@ pub use feedback::{FeedbackManager, FeedbackType, FeedbackStats};
 #[allow(unused_imports)]
 pub use layout::{UiLayout, LayoutConfig, LayoutMode, OverlayPosition};
 #[allow(unused_imports)]
+pub use display_manager::{OverlayParams, PopupOverlayParams, OverlayPositionType};
+#[allow(unused_imports)]
 pub use pet_display::PetDisplay;
 #[allow(unused_imports)]
 pub use sleep_display::{SleepDisplay, SleepStatus, format_sleep_duration, should_pet_wake_naturally};
