@@ -47,6 +47,7 @@ pub struct ErrorMessage {
     /// The error message content
     pub content: String,
     /// The type of error for categorization
+    #[allow(dead_code)]
     pub error_type: ErrorType,
     /// The severity level of the error
     pub severity: ErrorSeverity,
@@ -284,6 +285,7 @@ impl ErrorDisplay {
     ///
     /// # Arguments
     /// * `save_error` - The SaveError to display
+    #[allow(dead_code)]
     pub fn add_save_error(&mut self, save_error: &SaveError) {
         let error = ErrorMessage::from_save_error(save_error);
         self.add_error(error);
@@ -293,6 +295,7 @@ impl ErrorDisplay {
     ///
     /// # Arguments
     /// * `validation_result` - The ActionValidationResult to check
+    #[allow(dead_code)]
     pub fn add_validation_error(&mut self, validation_result: &ActionValidationResult) {
         if let Some(error) = ErrorMessage::from_action_validation(validation_result) {
             self.add_error(error);
@@ -303,6 +306,7 @@ impl ErrorDisplay {
     ///
     /// # Arguments
     /// * `action_result` - The DetailedActionResult to check
+    #[allow(dead_code)]
     pub fn add_action_error(&mut self, action_result: &DetailedActionResult) {
         if let Some(error) = ErrorMessage::from_action_result(action_result) {
             self.add_error(error);
@@ -323,6 +327,7 @@ impl ErrorDisplay {
     ///
     /// # Arguments
     /// * `message` - The error message
+    #[allow(dead_code)]
     pub fn add_input_error(&mut self, message: String) {
         let error = ErrorMessage::input_validation(message);
         self.add_error(error);

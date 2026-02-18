@@ -723,6 +723,7 @@ impl DisplayManager {
     }
 
     /// Initialize error display component with proper overlay positioning
+    #[allow(dead_code)]
     pub fn initialize_error_display(&mut self, frame_size: ratatui::layout::Rect) {
         // Use overlay management system to get proper error display area
         let overlay_area = UiLayout::get_error_overlay(frame_size, 5); // 5 lines height
@@ -731,6 +732,7 @@ impl DisplayManager {
     }
 
     /// Add an error message to the error display, initializing if needed and forcing refresh
+    #[allow(dead_code)]
     pub fn add_error(&mut self, error: ErrorMessage, frame_size: ratatui::layout::Rect) {
         // Initialize error display if not already done
         if self.error_display.is_none() {
@@ -745,6 +747,7 @@ impl DisplayManager {
     }
 
     /// Clear all error messages from the error display
+    #[allow(dead_code)]
     pub fn clear_errors(&mut self) {
         if let Some(ref mut error_display) = self.error_display {
             error_display.clear_errors();

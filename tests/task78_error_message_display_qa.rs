@@ -5,7 +5,8 @@
 /// - Error messages are implemented in src/ui/error_display.rs
 /// - Integration with existing error types (SaveError, ActionValidationResult, DetailedActionResult)
 
-use digipet::ui::{ErrorDisplay, ErrorMessage, ErrorType, ErrorSeverity};
+use digipet::ui::{ErrorDisplay, ErrorMessage, ErrorSeverity};
+use digipet::ui::error_display::ErrorType;
 use digipet::save::SaveError;
 use digipet::actions::{ActionValidationResult, DetailedActionResult};
 use ratatui::layout::Rect;
