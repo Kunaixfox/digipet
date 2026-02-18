@@ -82,23 +82,83 @@ pub fn create_terminal() -> Result<Terminal<CrosstermBackend<std::io::Stderr>>, 
     Terminal::new(backend)
 }
 
-/// Initialize terminal for ratatui TUI mode
+/// Initialize terminal for ratatui TUI mode with enhanced error reporting
 ///
 /// This function sets up the terminal for ratatui by enabling raw mode,
 /// entering alternate screen, and creating the terminal instance.
 ///
 /// Returns a configured Terminal instance ready for rendering.
+/// If initialization fails, provides detailed error information for recovery.
 pub fn init_tui() -> Result<Terminal<CrosstermBackend<std::io::Stderr>>, io::Error> {
-    setup_terminal()?;
-    create_terminal()
+    // Try to setup terminal first
+    if let Err(e) = setup_terminal() {
+        // Provide more detailed error information
+        let error_context = match e.kind() {
+            io::ErrorKind::PermissionDenied => {
+                "Permission denied - try running with different privileges".to_string()
+            }
+            io::ErrorKind::NotFound => {
+                "Terminal device not found - check if running in a proper terminal".to_string()
+            }
+            io::ErrorKind::InvalidInput => {
+                "Invalid terminal configuration - terminal may not support TUI mode".to_string()
+            }
+            _ => {
+                format!("Terminal setup failed: {}", e)
+            }
+        };
+        return Err(io::Error::new(e.kind(), error_context));
+    }
+
+    // Try to create terminal backend
+    match create_terminal() {
+        Ok(terminal) => Ok(terminal),
+        Err(e) => {
+            // If terminal creation fails, ensure we clean up the setup
+            let _ = cleanup_terminal();
+
+            let error_context = match e.kind() {
+                io::ErrorKind::BrokenPipe => {
+                    "Terminal connection broken - check if terminal supports stderr redirection".to_string()
+                }
+                io::ErrorKind::Unsupported => {
+                    "Terminal backend not supported - terminal may not be compatible with TUI".to_string()
+                }
+                _ => {
+                    format!("Terminal backend creation failed: {}", e)
+                }
+            };
+            Err(io::Error::new(e.kind(), error_context))
+        }
+    }
 }
 
-/// Cleanup terminal and restore normal state
+/// Cleanup terminal and restore normal state with enhanced error reporting
 ///
 /// This function properly cleans up the terminal by disabling raw mode
 /// and leaving the alternate screen buffer.
+/// If cleanup fails, provides detailed error information for recovery.
 pub fn cleanup_tui() -> Result<(), io::Error> {
-    cleanup_terminal()
+    match cleanup_terminal() {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let error_context = match e.kind() {
+                io::ErrorKind::BrokenPipe => {
+                    "Terminal connection lost during cleanup - terminal state may be inconsistent".to_string()
+                }
+                io::ErrorKind::PermissionDenied => {
+                    "Permission denied during terminal cleanup - try 'reset' command manually".to_string()
+                }
+                io::ErrorKind::NotFound => {
+                    "Terminal device not accessible for cleanup - terminal may need manual reset".to_string()
+                }
+                _ => {
+                    format!("Terminal cleanup failed: {} - you may need to run 'reset' or restart your terminal", e)
+                }
+            };
+            Err(io::Error::new(e.kind(), error_context))
+        }
+    }
 }
 
 /// Check if a keyboard event is available without blocking

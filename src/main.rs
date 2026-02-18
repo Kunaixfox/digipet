@@ -30,31 +30,76 @@ static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 fn main() {
     println!("DigiPet - Virtual Pet TUI Application");
 
-    // Set up signal handler for graceful shutdown
-    setup_signal_handler();
+    // Create error handler early for system-level error handling
+    let mut system_error_handler = ErrorHandler::new();
+
+    // Set up signal handler for graceful shutdown with comprehensive error handling
+    match setup_signal_handler_with_error_handling() {
+        RecoveryResult::Success { message } => {
+            #[cfg(debug_assertions)]
+            eprintln!("Signal handler setup: {}", message);
+        }
+        RecoveryResult::Failed { message, .. } => {
+            let recovery_result = system_error_handler.handle_system_error(
+                format!("Signal handler registration failed: {}", message),
+                ErrorSeverity::Warning
+            );
+            match recovery_result {
+                RecoveryResult::Success { message } => {
+                    println!("Signal handler error recovery: {}", message);
+                }
+                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                    println!("Signal handler warning: {}", message);
+                    println!("Application will continue but may not handle shutdown signals gracefully.");
+                }
+            }
+        }
+        RecoveryResult::RequiresUserAction { message, instructions } => {
+            println!("Signal handler notice: {}", message);
+            println!("{}", instructions);
+        }
+    }
 
     // Check if we should run in TUI mode or console mode
     let args: Vec<String> = std::env::args().collect();
     let use_tui = args.len() > 1 && (args[1] == "--tui" || args[1] == "-t");
 
     if use_tui {
-        // Run TUI mode with integrated startup screen (Task 84 implementation)
-        if let Err(e) = run_tui_with_startup() {
-            // Create temporary error handler for final TUI error display
-            let mut error_handler = ErrorHandler::new();
-            let recovery_result = error_handler.handle_system_error(
-                format!("TUI initialization or operation failed: {}", e),
-                ErrorSeverity::Critical
-            );
-            match recovery_result {
-                RecoveryResult::Success { message } => {
-                    println!("Error recovery succeeded: {}", message);
-                }
-                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
-                    println!("TUI Error: {}", message);
+        // Run TUI mode with integrated startup screen and graceful fallback (Task 6 implementation)
+        match run_tui_with_startup() {
+            Ok(()) => {
+                // TUI mode completed successfully
+            }
+            Err(e) => {
+                // Handle TUI initialization/operation failure with graceful fallback
+                let recovery_result = system_error_handler.handle_system_error(
+                    format!("TUI initialization or operation failed: {}", e),
+                    ErrorSeverity::Critical
+                );
+
+                match recovery_result {
+                    RecoveryResult::Success { message } => {
+                        println!("TUI error recovery succeeded: {}", message);
+                    }
+                    RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                        println!("TUI Error: {}", message);
+                        println!("Attempting graceful fallback to console mode...");
+
+                        // Attempt graceful fallback to console mode
+                        match attempt_console_mode_fallback(&mut system_error_handler) {
+                            Ok(()) => {
+                                println!("Successfully switched to console mode as fallback.");
+                                return; // Exit main after successful console mode
+                            }
+                            Err(fallback_error) => {
+                                println!("Console mode fallback also failed: {}", fallback_error);
+                                println!("Application cannot continue. Please check your terminal configuration.");
+                                std::process::exit(1);
+                            }
+                        }
+                    }
                 }
             }
-            std::process::exit(1);
         }
     } else {
         // Legacy console mode - use old save/load logic for backwards compatibility
@@ -183,28 +228,55 @@ fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
     // Create global ErrorHandler instance for TUI operations
     let mut error_handler = ErrorHandler::new();
 
-    // Initialize terminal with error handling
+    // Initialize terminal with comprehensive error handling and recovery attempts
     let mut terminal = match terminal::init_tui() {
         Ok(terminal) => terminal,
         Err(e) => {
-            let _ = error_handler.handle_system_error(
+            let recovery_result = error_handler.handle_system_error(
                 format!("Failed to initialize terminal: {}", e),
                 ErrorSeverity::Critical
             );
-            return Err(Box::new(e));
+            match recovery_result {
+                RecoveryResult::Success { message } => {
+                    // Recovery succeeded, but we still can't initialize the terminal
+                    eprintln!("Terminal initialization recovery succeeded: {}", message);
+                    eprintln!("However, terminal initialization still failed. Falling back to console mode.");
+                    return Err(Box::new(e));
+                }
+                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                    eprintln!("Terminal initialization failed: {}", message);
+                    eprintln!("Cannot start TUI mode. Check your terminal compatibility.");
+                    return Err(Box::new(e));
+                }
+            }
         }
     };
 
     // Run the TUI logic, ensuring terminal cleanup happens even on error
     let result = run_tui_inner(&mut terminal, &mut error_handler);
 
-    // Always cleanup terminal before returning
+    // Always cleanup terminal before returning with enhanced error handling
     if let Err(e) = terminal::cleanup_tui() {
-        let _ = error_handler.handle_system_error(
+        let recovery_result = error_handler.handle_system_error(
             format!("Failed to cleanup terminal: {}", e),
             ErrorSeverity::Warning
         );
-        return Err(Box::new(e));
+        match recovery_result {
+            RecoveryResult::Success { message } => {
+                eprintln!("Terminal cleanup recovery succeeded: {}", message);
+                // Continue with normal exit despite cleanup warning
+            }
+            RecoveryResult::Failed { message, .. } => {
+                eprintln!("Terminal cleanup failed: {}", message);
+                eprintln!("Your terminal may be left in an inconsistent state.");
+                eprintln!("You may need to run 'reset' or restart your terminal.");
+                // Don't return error for cleanup failure - we're already exiting
+            }
+            RecoveryResult::RequiresUserAction { message, instructions } => {
+                eprintln!("Terminal cleanup needs attention: {}", message);
+                eprintln!("Instructions: {}", instructions);
+            }
+        }
     }
 
     result
@@ -221,11 +293,24 @@ fn run_tui_inner(
 
     // Startup screen loop - handle save/load operations with UI feedback
     loop {
-        // Draw startup screen
-        terminal.draw(|f| {
+        // Draw startup screen with enhanced error handling
+        if let Err(e) = terminal.draw(|f| {
             let area = f.size();
             startup_screen.render(f, area);
-        })?;
+        }) {
+            let recovery_result = error_handler.handle_system_error(
+                format!("Startup screen rendering failed: {}", e),
+                ErrorSeverity::Critical
+            );
+            match recovery_result {
+                RecoveryResult::Success { .. } => {
+                    // Continue trying to render
+                }
+                RecoveryResult::Failed { .. } | RecoveryResult::RequiresUserAction { .. } => {
+                    return Err(Box::new(e));
+                }
+            }
+        }
 
         // Handle events
         if terminal::has_event()? {
@@ -395,7 +480,7 @@ fn run_tui_mode(
         // Check if display needs updating based on pet state changes
         let _needs_update = display_manager.needs_update(&save_data.pet);
 
-        // Draw the UI using DisplayManager with error handling
+        // Draw the UI using DisplayManager with comprehensive error handling
         if let Err(e) = terminal.draw(|f| {
             display_manager.render_display(f, save_data);
             // Render error handler overlay if there are errors
@@ -406,11 +491,35 @@ fn run_tui_mode(
                 ErrorSeverity::Warning
             );
             match recovery_result {
-                RecoveryResult::Success { .. } => {
-                    // Continue with rendering
+                RecoveryResult::Success { message } => {
+                    // Show recovery success as status message and continue
+                    let status_message = ui::StatusMessage::system(message, false);
+                    display_manager.add_message(status_message, Duration::from_secs(2));
+                    // Continue with rendering - error may be transient
                 }
-                RecoveryResult::Failed { .. } | RecoveryResult::RequiresUserAction { .. } => {
-                    return Err(Box::new(e));
+                RecoveryResult::Failed { message, can_retry } => {
+                    if can_retry {
+                        // Log the error but attempt to continue
+                        let status_message = ui::StatusMessage::system(
+                            format!("Rendering issue: {}", message),
+                            true
+                        );
+                        display_manager.add_message(status_message, Duration::from_secs(5));
+                        // Small delay before retrying
+                        thread::sleep(Duration::from_millis(100));
+                    } else {
+                        // Critical rendering failure, cannot continue
+                        return Err(Box::new(e));
+                    }
+                }
+                RecoveryResult::RequiresUserAction { message, .. } => {
+                    // Show user guidance and continue attempting to render
+                    let status_message = ui::StatusMessage::system(
+                        format!("Display issue: {}", message),
+                        true
+                    );
+                    display_manager.add_message(status_message, Duration::from_secs(5));
+                    // Continue attempting to render - user may resize terminal or fix issue
                 }
             }
         }
@@ -446,7 +555,15 @@ fn run_tui_mode(
                                 display_manager.force_refresh();
                             }
                             actions::DetailedActionResult::Failed { message: _ } => {
-                                // Convert error handler recovery result to status message
+                                // For failed actions, show error through visual ErrorDisplay system
+                                // instead of just status messages (Task 5 requirement)
+                                if let Some(error_message) = ui::ErrorMessage::from_action_result(&result) {
+                                    // Use standard terminal size as default for error display initialization
+                                    let frame_size = ratatui::layout::Rect::new(0, 0, 80, 24);
+                                    display_manager.add_error(error_message, frame_size);
+                                }
+
+                                // Also show recovery guidance as status message for user feedback
                                 let status_msg = error_handler.recovery_result_to_status_message(&recovery_result);
                                 display_manager.add_message(status_msg, Duration::from_secs(3));
 
@@ -506,6 +623,75 @@ fn run_tui_mode(
 }
 
 
+/// Attempt graceful fallback to console mode when TUI fails
+fn attempt_console_mode_fallback(error_handler: &mut ErrorHandler) -> Result<(), Box<dyn std::error::Error>> {
+    println!("Attempting to run in console mode as fallback...");
+
+    // Load existing save or create new pet (reusing existing logic)
+    let mut save_data = match load_or_create_pet() {
+        Ok(data) => {
+            println!("Pet loaded successfully in console mode!");
+            data
+        }
+        Err(e) => {
+            // Handle save error through error handler
+            let recovery_result = error_handler.handle_save_error(&e, None);
+            match recovery_result {
+                RecoveryResult::Success { message } => {
+                    println!("Save error recovery succeeded: {}", message);
+                    // Try to load again after recovery
+                    match load_or_create_pet() {
+                        Ok(data) => data,
+                        Err(_) => {
+                            println!("Creating new pet after recovery failed...");
+                            let pet = Pet::new();
+                            let pet_state = pet.calculate_state();
+                            SaveData::new(pet, pet_state)
+                        }
+                    }
+                }
+                RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                    println!("Failed to load pet in console fallback: {}", message);
+                    println!("Creating new pet...");
+                    let pet = Pet::new();
+                    let pet_state = pet.calculate_state();
+                    SaveData::new(pet, pet_state)
+                }
+            }
+        }
+    };
+
+    println!("Console Mode Fallback - Pet Status: {:?}", save_data.pet_state);
+    println!("Evolution Stage: {:?}", save_data.pet.evolution_stage);
+    println!("Health: {}, Happiness: {}, Hunger: {}, Energy: {}, Cleanliness: {}",
+             save_data.pet.health, save_data.pet.happiness, save_data.pet.hunger,
+             save_data.pet.energy, save_data.pet.cleanliness);
+
+    // Simple console game loop with enhanced error handling
+    println!("Pet is alive in console mode! Press Ctrl+C to save and exit.");
+    println!("(TUI mode was unavailable, running in console fallback)");
+    run_game_loop(&mut save_data);
+
+    // Save on exit with error handling
+    if let Err(e) = save_pet_on_exit(&save_data) {
+        let recovery_result = error_handler.handle_save_error(&e, None);
+        match recovery_result {
+            RecoveryResult::Success { .. } => {
+                // Recovery succeeded, continue normal exit
+                println!("Pet saved successfully after recovery.");
+            }
+            RecoveryResult::Failed { message, .. } | RecoveryResult::RequiresUserAction { message, .. } => {
+                println!("Failed to save pet on exit in console fallback: {}", message);
+                return Err(Box::new(e));
+            }
+        }
+    } else {
+        println!("Pet saved successfully in console mode. Goodbye!");
+    }
+
+    Ok(())
+}
+
 /// Save pet state when application exits
 fn save_pet_on_exit(save_data: &SaveData) -> Result<(), SaveError> {
     println!("Saving pet state...");
@@ -515,8 +701,9 @@ fn save_pet_on_exit(save_data: &SaveData) -> Result<(), SaveError> {
     Ok(())
 }
 
-/// Set up signal handler for graceful shutdown
-fn setup_signal_handler() {
+/// Set up signal handler for graceful shutdown with error handling
+/// Returns a RecoveryResult to indicate if signal handling was set up successfully
+fn setup_signal_handler_with_error_handling() -> RecoveryResult {
     let _shutdown_flag = Arc::new(AtomicBool::new(false));
 
     #[cfg(unix)]
@@ -526,15 +713,30 @@ fn setup_signal_handler() {
 
         let (tx, rx) = mpsc::channel();
 
-        // Handle SIGINT (Ctrl+C) and SIGTERM
+        // Handle SIGINT (Ctrl+C) and SIGTERM with graceful error handling
         unsafe {
-            signal_hook::low_level::register(signal_hook::consts::SIGINT, move || {
-                let _ = tx.send(());
-            }).expect("Failed to register SIGINT handler");
+            // Try to register SIGINT handler
+            if let Err(e) = signal_hook::low_level::register(signal_hook::consts::SIGINT, {
+                let tx = tx.clone();
+                move || {
+                    let _ = tx.send(());
+                }
+            }) {
+                return RecoveryResult::Failed {
+                    message: format!("Failed to register SIGINT handler: {}", e),
+                    can_retry: false,
+                };
+            }
 
-            signal_hook::low_level::register(signal_hook::consts::SIGTERM, move || {
+            // Try to register SIGTERM handler
+            if let Err(e) = signal_hook::low_level::register(signal_hook::consts::SIGTERM, move || {
                 let _ = tx.send(());
-            }).expect("Failed to register SIGTERM handler");
+            }) {
+                return RecoveryResult::Failed {
+                    message: format!("Failed to register SIGTERM handler: {}", e),
+                    can_retry: false,
+                };
+            }
         }
 
         thread::spawn(move || {
@@ -542,6 +744,10 @@ fn setup_signal_handler() {
             println!("\nShutdown signal received. Saving pet...");
             SHUTDOWN.store(true, Ordering::Relaxed);
         });
+
+        return RecoveryResult::Success {
+            message: "Unix signal handlers registered successfully".to_string(),
+        };
     }
 
     #[cfg(windows)]
@@ -549,7 +755,7 @@ fn setup_signal_handler() {
         use std::thread;
         use winapi::um::consoleapi::SetConsoleCtrlHandler;
         use winapi::um::wincon::{CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_BREAK_EVENT};
-        use winapi::shared::minwindef::{BOOL, DWORD, TRUE};
+        use winapi::shared::minwindef::{BOOL, DWORD, TRUE, FALSE};
 
         unsafe extern "system" fn ctrl_handler(ctrl_type: DWORD) -> BOOL {
             match ctrl_type {
@@ -560,21 +766,36 @@ fn setup_signal_handler() {
                     thread::sleep(Duration::from_millis(2000));
                     TRUE
                 }
-                _ => 0,
+                _ => FALSE,
             }
         }
 
         unsafe {
-            SetConsoleCtrlHandler(Some(ctrl_handler), TRUE);
+            // Try to register Windows console handler with error checking
+            let result = SetConsoleCtrlHandler(Some(ctrl_handler), TRUE);
+            if result == FALSE {
+                return RecoveryResult::Failed {
+                    message: "Failed to register Windows console control handler".to_string(),
+                    can_retry: false,
+                };
+            }
         }
+
+        return RecoveryResult::Success {
+            message: "Windows console control handler registered successfully".to_string(),
+        };
     }
 
-    // Fallback: if no platform-specific handler is available, just use Ctrl+C detection
+    // Fallback: if no platform-specific handler is available
     #[cfg(not(any(unix, windows)))]
     {
-        println!("Platform-specific signal handling not available. Use Ctrl+C to exit.");
+        return RecoveryResult::RequiresUserAction {
+            message: "Platform-specific signal handling not available".to_string(),
+            instructions: "Use Ctrl+C to exit gracefully. The application will continue without signal handlers.".to_string(),
+        };
     }
 }
+
 
 #[cfg(test)]
 mod tests {
