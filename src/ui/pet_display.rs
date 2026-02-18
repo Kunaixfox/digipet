@@ -232,7 +232,7 @@ impl PetDisplay {
             if available_area.height > status_height {
                 let status_area = Rect {
                     x: available_area.x,
-                    y: available_area.y + available_area.height - status_height,
+                    y: available_area.y,
                     width: available_area.width,
                     height: status_height,
                 };
@@ -245,7 +245,7 @@ impl PetDisplay {
 
                 let status_paragraph = Paragraph::new(status_text)
                     .style(Style::default().fg(Color::Yellow))
-                    .alignment(Alignment::Center);
+                    .alignment(Alignment::Right);
 
                 frame.render_widget(status_paragraph, status_area);
             }
