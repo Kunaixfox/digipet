@@ -1,5 +1,5 @@
 use crossterm::{
-    event::{self, Event, KeyCode},
+    event::{self, Event, KeyCode, KeyEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen, size},
 };
@@ -124,9 +124,13 @@ pub enum TerminalEvent {
 ///
 /// Blocks until an event is available and returns it.
 /// Handles keyboard events and resize events.
+/// On Windows, crossterm reports both Press and Release key events;
+/// only Press events are returned as Key events.
 pub fn read_event() -> Result<TerminalEvent, io::Error> {
     match event::read()? {
-        Event::Key(key_event) => Ok(TerminalEvent::Key(key_event.code)),
+        Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
+            Ok(TerminalEvent::Key(key_event.code))
+        }
         Event::Resize(width, height) => Ok(TerminalEvent::Resize { width, height }),
         _ => Ok(TerminalEvent::Other),
     }

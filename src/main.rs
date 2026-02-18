@@ -134,6 +134,16 @@ fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize terminal
     let mut terminal = terminal::init_tui()?;
 
+    // Run the TUI logic, ensuring terminal cleanup happens even on error
+    let result = run_tui_inner(&mut terminal);
+
+    // Always cleanup terminal before returning
+    terminal::cleanup_tui()?;
+    result
+}
+
+/// Inner TUI logic separated so terminal cleanup is guaranteed
+fn run_tui_inner(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stderr>>) -> Result<(), Box<dyn std::error::Error>> {
     // Create startup screen
     let mut startup_screen = StartupScreen::new();
     let mut save_data: Option<SaveData> = None;
@@ -191,7 +201,6 @@ fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
                                     break; // Move to main game
                                 }
                                 Err(e) => {
-                                    eprintln!("Failed to create new game: {}", e);
                                     return Err(Box::new(e));
                                 }
                             }
@@ -217,26 +226,19 @@ fn run_tui_with_startup() -> Result<(), Box<dyn std::error::Error>> {
         startup_screen.hide();
 
         // Run main TUI game loop
-        run_tui_mode(&mut save_data)?;
+        run_tui_mode(terminal, &mut save_data)?;
 
         // Save on exit
         if let Err(e) = save_pet_on_exit(&save_data) {
-            eprintln!("Failed to save pet on exit: {}", e);
-            terminal::cleanup_tui()?;
             return Err(Box::new(e));
         }
     }
 
-    // Cleanup terminal
-    terminal::cleanup_tui()?;
     Ok(())
 }
 
 /// Run the TUI version of the game with ratatui event loop
-fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize terminal
-    let mut terminal = terminal::init_tui()?;
-
+fn run_tui_mode(terminal: &mut ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stderr>>, save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Error>> {
     // Create display manager for real-time UI updates
     let mut display_manager = DisplayManager::new();
 
@@ -313,8 +315,6 @@ fn run_tui_mode(save_data: &mut SaveData) -> Result<(), Box<dyn std::error::Erro
         }
     }
 
-    // Cleanup terminal
-    terminal::cleanup_tui()?;
     Ok(())
 }
 

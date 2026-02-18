@@ -76,7 +76,6 @@ struct DirtyFlags {
     stats_display: bool,
     actions_display: bool,
     status_display: bool,
-    title_display: bool,
     full_redraw: bool,
 }
 
@@ -372,9 +371,8 @@ impl DisplayManager {
             self.last_refresh = now;
             self.needs_refresh = false;
 
-            // Clear dirty flags after determining update is needed
-            // This ensures subsequent calls don't see stale dirty flags
-            self.clear_dirty_flags();
+            // Dirty flags are NOT cleared here — render_display() clears them
+            // after actually rendering the components.
 
             // Update activity level based on changes - but don't let high activity override rate limiting
             if state_changed {
@@ -605,29 +603,17 @@ impl DisplayManager {
             ])
             .split(frame.size());
 
-        // Render only dirty components (or all components on full redraw)
-        if self.dirty_components.full_redraw || self.dirty_components.title_display {
-            self.render_title(frame, chunks[0]);
-        }
+        // Always render all components — ratatui clears the buffer each frame
+        // and diffs internally, so skipping components makes them disappear.
+        self.render_title(frame, chunks[0]);
+        self.render_pet_display_optimized(frame, chunks[1], save_data);
+        self.render_stats(frame, chunks[2], &save_data.pet);
+        self.render_actions(frame, chunks[3]);
 
-        if self.dirty_components.full_redraw || self.dirty_components.pet_display {
-            self.render_pet_display_optimized(frame, chunks[1], save_data);
-        }
-
-        if self.dirty_components.full_redraw || self.dirty_components.stats_display {
-            self.render_stats(frame, chunks[2], &save_data.pet);
-        }
-
-        if self.dirty_components.full_redraw || self.dirty_components.actions_display {
-            self.render_actions(frame, chunks[3]);
-        }
-
-        if self.dirty_components.full_redraw || self.dirty_components.status_display {
-            if let Some(message) = &self.current_message {
-                self.render_status_message(frame, chunks[4], message);
-            } else {
-                self.render_help(frame, chunks[4]);
-            }
+        if let Some(message) = &self.current_message {
+            self.render_status_message(frame, chunks[4], message);
+        } else {
+            self.render_help(frame, chunks[4]);
         }
 
         // Clear dirty flags after rendering
