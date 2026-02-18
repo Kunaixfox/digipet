@@ -805,7 +805,6 @@ impl DisplayManager {
     }
 
     /// Get statistics about display updates (for debugging/testing)
-    #[allow(dead_code)]
     pub fn get_stats(&self) -> DisplayStats {
         DisplayStats {
             has_previous_snapshot: self.last_pet_snapshot.is_some(),
@@ -828,13 +827,11 @@ impl DisplayManager {
     }
 
     /// Get performance-focused statistics for monitoring
-    #[allow(dead_code)]
     pub fn get_performance_stats(&self) -> &PerformanceStats {
         &self.performance_stats
     }
 
     /// Get current activity level for adaptive refresh
-    #[allow(dead_code)]
     pub fn get_activity_level(&self) -> &ActivityLevel {
         &self.adaptive_refresh.activity_level
     }
@@ -861,7 +858,6 @@ impl DisplayManager {
     /// # Arguments
     /// * `new_frame_size` - The new terminal frame size after resize
     /// * `custom_config` - Custom layout configuration to use for the new size
-    #[allow(dead_code)]
     pub fn handle_resize_with_config(&mut self, new_frame_size: Rect, custom_config: &LayoutConfig) {
         // Update layout configuration
         self.layout_config = custom_config.clone();
@@ -883,13 +879,11 @@ impl DisplayManager {
     }
 
     /// Get a reference to the current UI layout
-    #[allow(dead_code)]
     pub fn get_ui_layout(&self) -> &UiLayout {
         &self.ui_layout
     }
 
     /// Get a reference to the current layout configuration
-    #[allow(dead_code)]
     pub fn get_layout_config(&self) -> &LayoutConfig {
         &self.layout_config
     }
@@ -902,7 +896,6 @@ impl DisplayManager {
     /// # Arguments
     /// * `new_config` - The new layout configuration to apply
     /// * `current_frame_size` - The current frame size to apply the config to
-    #[allow(dead_code)]
     pub fn update_layout_config(&mut self, new_config: LayoutConfig, current_frame_size: Rect) {
         self.layout_config = new_config.clone();
         self.ui_layout = UiLayout::with_config(current_frame_size, &new_config);
