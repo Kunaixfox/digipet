@@ -83,6 +83,8 @@ pub struct DisplayManager {
     feedback_manager: FeedbackManager,
     /// Stat tracker for recording stat changes over time
     stat_tracker: StatTracker,
+    /// Current stats display mode for different visualization levels
+    stats_display_mode: StatsDisplayMode,
 }
 
 /// Snapshot of pet state for change detection
@@ -313,6 +315,55 @@ pub enum ActivityLevel {
     Idle,    // No changes, very infrequent updates
 }
 
+/// Display modes for statistics panel with different levels of detail
+#[derive(Debug, Clone, PartialEq)]
+pub enum StatsDisplayMode {
+    /// Minimal stats display - only essential information
+    Compact,
+    /// Standard stats display - all basic stats with labels
+    Standard,
+    /// Detailed stats display - stats with progress bars and additional info
+    Detailed,
+    /// Historical stats display - stats with trend indicators and history
+    Historical,
+}
+
+impl Default for StatsDisplayMode {
+    fn default() -> Self {
+        Self::Standard
+    }
+}
+
+impl StatsDisplayMode {
+    /// Cycle to the next display mode in sequence
+    ///
+    /// The cycling order is: Compact → Standard → Detailed → Historical → Compact
+    ///
+    /// # Returns
+    /// The next display mode in the sequence
+    pub fn cycle_next(&self) -> Self {
+        match self {
+            Self::Compact => Self::Standard,
+            Self::Standard => Self::Detailed,
+            Self::Detailed => Self::Historical,
+            Self::Historical => Self::Compact,
+        }
+    }
+
+    /// Get a human-readable description of the display mode
+    ///
+    /// # Returns
+    /// A string describing what this display mode shows
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::Compact => "Compact view - essential stats only",
+            Self::Standard => "Standard view - all stats with labels",
+            Self::Detailed => "Detailed view - stats with progress bars",
+            Self::Historical => "Historical view - stats with trends",
+        }
+    }
+}
+
 /// Configuration for overlay positioning and management
 #[derive(Debug)]
 struct OverlayManager {
@@ -448,6 +499,7 @@ struct ComponentChanges {
 #[derive(Debug, Clone)]
 struct RenderConfig {
     /// Whether to show detailed statistics information
+    #[allow(dead_code)]
     show_detailed_stats: bool,
     /// Whether to show extended action information
     #[allow(dead_code)]
@@ -540,6 +592,7 @@ impl DisplayManager {
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
+            stats_display_mode: StatsDisplayMode::default(),
         }
     }
 
@@ -592,6 +645,7 @@ impl DisplayManager {
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
+            stats_display_mode: StatsDisplayMode::default(),
         }
     }
 
@@ -642,6 +696,7 @@ impl DisplayManager {
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
+            stats_display_mode: StatsDisplayMode::default(),
         }
     }
 
@@ -1499,7 +1554,7 @@ impl DisplayManager {
     }
 
     /// Render the stats area with responsive layout support using StatsPanel component
-    fn render_stats_responsive(&mut self, frame: &mut Frame, area: Rect, pet: &Pet, render_config: &RenderConfig) {
+    fn render_stats_responsive(&mut self, frame: &mut Frame, area: Rect, pet: &Pet, _render_config: &RenderConfig) {
         // Get trend data for the last 5 minutes
         let trends = if self.stat_tracker.has_trend_data() {
             Some(self.stat_tracker.get_stat_trends(Duration::from_secs(300))) // 5 minutes
@@ -1510,19 +1565,13 @@ impl DisplayManager {
         if let Some(ref mut stats_panel) = self.stats_panel {
             // Ensure the stats panel has the correct area
             stats_panel.update_area(area);
-            // Configure panel based on render config
-            if render_config.show_detailed_stats {
-                let stats_panel_with_progress = StatsPanel::new(area)
-                    .with_title("Pet Stats")
-                    .with_progress_bars();
-                stats_panel_with_progress.render_with_trends(frame, pet, trends.as_ref());
-            } else {
-                stats_panel.render_with_trends(frame, pet, trends.as_ref());
-            }
+
+            // Use the new display mode system for rendering
+            stats_panel.render_with_mode(frame, pet, &self.stats_display_mode, trends.as_ref());
         } else {
             // Fallback to creating a new StatsPanel if none exists
             let new_stats_panel = StatsPanel::new(area).with_title("Pet Stats");
-            new_stats_panel.render_with_trends(frame, pet, trends.as_ref());
+            new_stats_panel.render_with_mode(frame, pet, &self.stats_display_mode, trends.as_ref());
             self.stats_panel = Some(new_stats_panel);
         }
     }
@@ -2137,6 +2186,51 @@ impl DisplayManager {
     pub fn add_system_feedback(&mut self, message: String, is_positive: bool) {
         self.feedback_manager.add_system_feedback(message, is_positive);
         self.needs_refresh = true; // Force refresh to show feedback
+    }
+
+    /// Get the current stats display mode
+    ///
+    /// # Returns
+    /// The current StatsDisplayMode being used for stats visualization
+    #[allow(dead_code)]
+    pub fn get_stats_display_mode(&self) -> &StatsDisplayMode {
+        &self.stats_display_mode
+    }
+
+    /// Set the stats display mode
+    ///
+    /// # Arguments
+    /// * `mode` - The new StatsDisplayMode to use for stats visualization
+    #[allow(dead_code)]
+    pub fn set_stats_display_mode(&mut self, mode: StatsDisplayMode) {
+        if self.stats_display_mode != mode {
+            self.stats_display_mode = mode;
+            self.dirty_components.stats_display = true; // Mark stats for redraw
+            self.needs_refresh = true;
+        }
+    }
+
+    /// Cycle to the next stats display mode
+    ///
+    /// Cycles through the display modes in order: Compact → Standard → Detailed → Historical → Compact
+    /// This is the primary method for switching between different stat visualization modes.
+    ///
+    /// # Returns
+    /// The new StatsDisplayMode after cycling
+    #[allow(dead_code)]
+    pub fn cycle_stats_display_mode(&mut self) -> StatsDisplayMode {
+        let new_mode = self.stats_display_mode.cycle_next();
+        self.set_stats_display_mode(new_mode.clone());
+        new_mode
+    }
+
+    /// Get a description of the current stats display mode
+    ///
+    /// # Returns
+    /// A human-readable description of what the current display mode shows
+    #[allow(dead_code)]
+    pub fn get_stats_display_mode_description(&self) -> &'static str {
+        self.stats_display_mode.description()
     }
 }
 

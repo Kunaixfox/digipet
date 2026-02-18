@@ -74,6 +74,7 @@ impl StatsPanel {
     ///
     /// # Returns
     /// Self for method chaining
+    #[allow(dead_code)]
     pub fn with_progress_bars(mut self) -> Self {
         self.use_progress_bars = true;
         self
@@ -108,6 +109,30 @@ impl StatsPanel {
             self.render_progress_bars(frame, pet, render_area);
         } else {
             self.render_text_stats(frame, pet, render_area);
+        }
+    }
+
+    /// Render the statistics panel based on the specified display mode
+    ///
+    /// This method provides different visualization modes for the statistics panel:
+    /// - Compact: Minimal stats display - only essential information
+    /// - Standard: Standard stats display - all basic stats with labels
+    /// - Detailed: Detailed stats display - stats with progress bars and additional info
+    /// - Historical: Historical stats display - stats with trend indicators and history
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    /// * `mode` - The display mode to use for rendering
+    /// * `trends` - Optional stat trends for historical mode
+    pub fn render_with_mode(&self, frame: &mut Frame, pet: &Pet, mode: &crate::ui::display_manager::StatsDisplayMode, trends: Option<&crate::ui::display_manager::StatTrends>) {
+        use crate::ui::display_manager::StatsDisplayMode;
+
+        match mode {
+            StatsDisplayMode::Compact => self.render_compact_stats(frame, pet),
+            StatsDisplayMode::Standard => self.render(frame, pet),
+            StatsDisplayMode::Detailed => self.render_detailed_stats(frame, pet),
+            StatsDisplayMode::Historical => self.render_with_trends(frame, pet, trends),
         }
     }
 
@@ -422,6 +447,106 @@ impl StatsPanel {
             0 => Color::Gray,
             _ => Color::Red,
         }
+    }
+
+    /// Render statistics in compact mode - only essential information
+    ///
+    /// This shows only the most critical stats in a minimal format,
+    /// suitable for small screen areas or when space is limited.
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    fn render_compact_stats(&self, frame: &mut Frame, pet: &Pet) {
+        // Calculate the rendering area (account for borders if enabled)
+        let render_area = if self.show_borders {
+            let block = Block::default()
+                .borders(Borders::ALL)
+                .title("Stats")
+                .style(Style::default().fg(Color::Cyan));
+
+            let inner_area = block.inner(self.area);
+            frame.render_widget(block, self.area);
+            inner_area
+        } else {
+            self.area
+        };
+
+        // Create compact text with only the most essential stats
+        let mut lines = Vec::new();
+
+        // Health (most critical)
+        let health_color = if pet.health == 0 {
+            Color::Red
+        } else if pet.health < 30 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+        lines.push(Line::from(vec![
+            Span::styled("H:", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.health), Style::default().fg(health_color).add_modifier(Modifier::BOLD)),
+        ]));
+
+        // Energy (second most critical)
+        let energy_color = if pet.energy < 20 {
+            Color::Red
+        } else if pet.energy < 50 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+        lines.push(Line::from(vec![
+            Span::styled("E:", Style::default().fg(Color::White)),
+            Span::styled(format!("{:3}", pet.energy), Style::default().fg(energy_color).add_modifier(Modifier::BOLD)),
+        ]));
+
+        // Hunger (inverted logic - lower is hungrier)
+        let hunger_color = if pet.hunger < 20 {
+            Color::Red
+        } else if pet.hunger < 50 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+        lines.push(Line::from(vec![
+            Span::styled("F:", Style::default().fg(Color::White)), // F for Food
+            Span::styled(format!("{:3}", pet.hunger), Style::default().fg(hunger_color).add_modifier(Modifier::BOLD)),
+        ]));
+
+        let stats_text = Text::from(lines);
+        let stats_paragraph = Paragraph::new(stats_text)
+            .style(Style::default().fg(Color::White))
+            .alignment(Alignment::Left);
+
+        frame.render_widget(stats_paragraph, render_area);
+    }
+
+    /// Render statistics in detailed mode with progress bars and additional information
+    ///
+    /// This shows all stats as progress bars with detailed information,
+    /// providing a comprehensive view of the pet's condition.
+    ///
+    /// # Arguments
+    /// * `frame` - The ratatui frame to render to
+    /// * `pet` - The pet whose statistics to display
+    fn render_detailed_stats(&self, frame: &mut Frame, pet: &Pet) {
+        // Calculate the rendering area (account for borders if enabled)
+        let render_area = if self.show_borders {
+            let block = Block::default()
+                .borders(Borders::ALL)
+                .title("Detailed Stats")
+                .style(Style::default().fg(Color::Cyan));
+
+            let inner_area = block.inner(self.area);
+            frame.render_widget(block, self.area);
+            inner_area
+        } else {
+            self.area
+        };
+
+        // Use progress bars for detailed view
+        self.render_progress_bars(frame, pet, render_area);
     }
 
     /// Get all pet statistics as a formatted summary
