@@ -550,6 +550,10 @@ fn run_tui_mode(
                     // Add evolution celebration feedback with visual effects
                     display_manager.add_evolution_feedback(celebration_message.to_string());
 
+                    // Task 35: Evolution Popup Triggering
+                    // Trigger evolution popup display for each evolution event
+                    display_manager.show_evolution_popup(new_stage, terminal.size().unwrap_or(ratatui::layout::Rect::new(0, 0, 80, 24)));
+
                     // Update save data timestamp to persist evolution
                     save_data.update_timestamp();
 

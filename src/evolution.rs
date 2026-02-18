@@ -13,7 +13,6 @@
 /// - Adult: Mature stage, most resilient and capable of complex interactions
 /// - Elder: Final stage, wise but requiring gentle care due to advanced age
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[allow(dead_code)]
 pub enum EvolutionStage {
     /// Pet is still in egg form, requires basic care to hatch
     Egg,
@@ -236,7 +235,6 @@ pub fn evolve_pet(pet: &mut crate::pet::Pet) -> EvolutionResult {
 ///
 /// # Returns
 /// * `Vec<EvolutionResult>` - Vector of all successful evolution results that occurred
-#[allow(dead_code)]
 pub fn auto_evolve_pet(pet: &mut crate::pet::Pet) -> Vec<EvolutionResult> {
     let mut results = Vec::new();
 
