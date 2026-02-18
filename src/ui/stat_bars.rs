@@ -16,8 +16,10 @@ pub struct StatBars {
     /// The area allocated for stat bars display
     area: Rect,
     /// Whether to show borders around stat bars
+    #[allow(dead_code)]
     show_borders: bool,
     /// Title for the stat bars panel
+    #[allow(dead_code)]
     title: String,
     /// Whether to show numerical values alongside bars
     show_values: bool,
@@ -59,6 +61,7 @@ enum StatLevel {
 
 impl StatLevel {
     /// Get the appropriate color for this stat level
+    #[allow(dead_code)]
     fn get_color(&self) -> Color {
         match self {
             StatLevel::Critical => Color::Red,
@@ -101,6 +104,7 @@ impl StatBars {
     ///
     /// # Returns
     /// A new StatBars instance configured for the given area
+    #[allow(dead_code)]
     pub fn new(area: Rect) -> Self {
         Self {
             area,
@@ -136,6 +140,7 @@ impl StatBars {
     ///
     /// # Returns
     /// Self for method chaining
+    #[allow(dead_code)]
     pub fn with_title<S: Into<String>>(mut self, title: S) -> Self {
         self.title = title.into();
         self
@@ -148,6 +153,7 @@ impl StatBars {
     ///
     /// # Returns
     /// Self for method chaining
+    #[allow(dead_code)]
     pub fn with_values(mut self, show: bool) -> Self {
         self.show_values = show;
         self
@@ -175,6 +181,7 @@ impl StatBars {
     ///
     /// # Returns
     /// true if the area can display all stat bars, false otherwise
+    #[allow(dead_code)]
     pub fn can_display_all_bars(&self) -> bool {
         let effective_height = if self.show_borders {
             self.area.height.saturating_sub(2)
@@ -200,6 +207,7 @@ impl StatBars {
     /// # Arguments
     /// * `frame` - The ratatui frame to render to
     /// * `pet` - The pet whose statistics to display as bars
+    #[allow(dead_code)]
     pub fn render(&mut self, frame: &mut Frame, pet: &Pet) {
         // Update previous values for animation tracking
         let current_values = StatValues::from(pet);
@@ -237,6 +245,7 @@ impl StatBars {
     /// * `frame` - The ratatui frame to render to
     /// * `pet` - The pet whose statistics to display
     /// * `area` - The area to render within
+    #[allow(dead_code)]
     fn render_stat_bars(&self, frame: &mut Frame, pet: &Pet, area: Rect) {
         let stats = [
             ("Health", pet.health, self.get_health_color(pet.health)),

@@ -2231,7 +2231,7 @@ mod tests {
         // Comprehensive test for Task 66: "UI updates automatically as pet stats change, without user input required"
 
         let mut manager = DisplayManager::with_refresh_interval(Duration::from_millis(1));
-        let mut pet = create_test_pet();
+        let pet = create_test_pet();
         let mut save_data = SaveData::new(pet.clone(), pet.calculate_state());
 
         // Verify initial state

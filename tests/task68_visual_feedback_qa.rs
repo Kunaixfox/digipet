@@ -102,25 +102,27 @@ fn test_task68_stat_bars_immediate_visual_feedback() {
     let stat_bars = StatsPanel::new(area);
 
     // Test initial visual state
-    assert!(stat_bars.can_display_all_bars(), "Should be able to display stats visually");
+    assert!(stat_bars.can_display_all_stats(), "Should be able to display stats visually");
 
     // Create a second pet with different stats to test visual change detection
     let mut pet2 = create_test_pet();
     pet2.hunger = 20; // Change hunger to trigger visual update
     pet2.happiness = 80; // Change happiness to trigger visual update
 
-    // Test that visual feedback detects stat changes
-    let has_changes = stat_bars.has_changes(&pet2);
-    assert!(has_changes, "Visual system should detect stat changes immediately");
+    // Test that visual feedback detects stat changes (using text representation comparison)
+    let text1 = format!("{:?}", stat_bars.format_stats_text(&pet1));
+    let text2 = format!("{:?}", stat_bars.format_stats_text(&pet2));
+    assert_ne!(text1, text2, "Visual system should detect stat changes immediately");
 
     // Test visual representation through text formatting
-    let bars1 = stat_bars.format_bars_as_text(&pet1);
-    let bars2 = stat_bars.format_bars_as_text(&pet2);
-    assert_ne!(bars1, bars2, "Visual representation should change immediately when stats change");
+    let formatted1 = stat_bars.format_stats_text(&pet1);
+    let formatted2 = stat_bars.format_stats_text(&pet2);
+    // Compare the debug representations since format_stats_text returns Text objects
+    assert_ne!(format!("{:?}", formatted1), format!("{:?}", formatted2), "Visual representation should change immediately when stats change");
 
     // Test stat level summary changes
-    let summary1 = stat_bars.get_stat_level_summary(&pet1);
-    let summary2 = stat_bars.get_stat_level_summary(&pet2);
+    let summary1 = stat_bars.get_stats_summary(&pet1);
+    let summary2 = stat_bars.get_stats_summary(&pet2);
     assert_ne!(summary1, summary2, "Stat level summary should change with different stats");
 
     println!("✅ PASS: Stat bars provide immediate visual feedback for stat changes");
@@ -257,7 +259,7 @@ fn test_task68_visual_feedback_styling() {
     // Test stat bars visual capabilities with adequate area
     let large_area = Rect::new(0, 0, 50, 15);
     let stat_bars = StatsPanel::new(large_area);
-    assert!(stat_bars.can_display_all_bars(), "Should be able to provide visual stat feedback with adequate area");
+    assert!(stat_bars.can_display_all_stats(), "Should be able to provide visual stat feedback with adequate area");
 
     println!("✅ PASS: Visual feedback has proper styling and presentation");
 }

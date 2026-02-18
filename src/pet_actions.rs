@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn test_pet_action_integration_execute_action() {
         let mut pet = create_test_pet();
-        let cooldowns = ActionCooldowns::default();
+        let _cooldowns = ActionCooldowns::default();
 
         // Test executing an action through Pet integration
         let result = pet.execute_action(PlayerAction::Feed);
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn test_pet_action_integration_execute_action_detailed() {
         let mut pet = create_test_pet();
-        let cooldowns = ActionCooldowns::default();
+        let _cooldowns = ActionCooldowns::default();
 
         // Test executing an action with detailed results through Pet integration
         let result = pet.execute_action_detailed(PlayerAction::Feed);
@@ -219,7 +219,7 @@ mod tests {
 
             // Create fresh pet and cooldowns for consistent testing
             let mut fresh_pet = create_test_pet();
-            let mut fresh_cooldowns = ActionCooldowns::default();
+            let _fresh_cooldowns = ActionCooldowns::default();
 
             let result = fresh_pet.execute_action_detailed(action);
 

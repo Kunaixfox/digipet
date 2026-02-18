@@ -766,7 +766,7 @@ mod tests {
         // Test actions disabled when stats are at maximum
 
         let area = Rect::new(0, 0, 40, 15);
-        let menu = ActionMenu::new(area);
+        let _menu = ActionMenu::new(area);
 
         // Test pet with full hunger - Feed should be disabled
         let full_hunger_pet = create_test_pet_with_stats(80, 100, 80, 60, 40);
@@ -931,7 +931,7 @@ mod tests {
 
         // Test that cooldown system can provide status for visual indicators
         let mut cooldowns = ActionCooldowns::default();
-        let healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
+        let _healthy_pet = create_test_pet_with_stats(80, 30, 80, 60, 40);
 
         // Test actions without cooldowns
         for action in menu.get_actions() {
