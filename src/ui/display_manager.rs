@@ -23,7 +23,7 @@ use ratatui::{
 };
 use crate::pet::{Pet, PetState};
 use crate::save::SaveData;
-use crate::ui::{StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager};
+use crate::ui::{StatusMessage, MessageType, get_sprite_content, UiLayout, LayoutConfig, LayoutMode, OverlayPosition, ActionMenu, StatsPanel, PetDisplay, StatusArea, EvolutionPopup, DeathScreen, ErrorDisplay, FeedbackManager, SleepDisplay};
 use crate::ui::error_display::ErrorMessage;
 use std::time::{Duration, Instant};
 use std::collections::{HashMap, VecDeque};
@@ -77,6 +77,8 @@ pub struct DisplayManager {
     death_screen: Option<DeathScreen>,
     /// Action cooldowns for tracking action availability
     action_cooldowns: Option<crate::actions::ActionCooldowns>,
+    /// Sleep display component instance for showing when pet is sleeping
+    sleep_display: Option<SleepDisplay>,
     /// Error display component instance for showing error messages
     error_display: Option<ErrorDisplay>,
     /// Feedback manager for handling visual feedback and overlays
@@ -593,6 +595,7 @@ impl DisplayManager {
             evolution_popup: None,
             death_screen: None,
             action_cooldowns: None,
+            sleep_display: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
@@ -646,6 +649,7 @@ impl DisplayManager {
             evolution_popup: None,
             death_screen: None,
             action_cooldowns: None,
+            sleep_display: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
@@ -697,6 +701,7 @@ impl DisplayManager {
             evolution_popup: None,
             death_screen: None,
             action_cooldowns: None,
+            sleep_display: None,
             error_display: None,
             feedback_manager: FeedbackManager::new(),
             stat_tracker: StatTracker::new(),
@@ -1541,18 +1546,36 @@ impl DisplayManager {
         let pet = &save_data.pet;
         let _state = save_data.pet_state;
 
-        if let Some(ref mut pet_display) = self.pet_display {
-            // Ensure the pet display has the correct area
-            pet_display.update_area(area);
-            // Use detailed status rendering for larger sprite sizes
-            let show_detailed = matches!(render_config.pet_sprite_size, PetSpriteSize::Large | PetSpriteSize::Medium);
-            pet_display.render_with_status(frame, pet, show_detailed);
+        // Check if pet is sleeping - if so, use SleepDisplay instead of PetDisplay
+        if pet.is_sleeping {
+            if let Some(ref mut sleep_display) = self.sleep_display {
+                // Ensure the sleep display has the correct area
+                sleep_display.update_area(area);
+                // Update sleep status from current pet state
+                sleep_display.update_sleep_status(pet);
+                sleep_display.render(frame);
+            } else {
+                // Create a new SleepDisplay if none exists
+                let mut new_sleep_display = SleepDisplay::new(area).with_title("Pet Sleep");
+                new_sleep_display.update_sleep_status(pet);
+                new_sleep_display.render(frame);
+                self.sleep_display = Some(new_sleep_display);
+            }
         } else {
-            // Fallback to creating a new PetDisplay if none exists
-            let new_pet_display = PetDisplay::new(area).with_title("Pet");
-            let show_detailed = matches!(render_config.pet_sprite_size, PetSpriteSize::Large | PetSpriteSize::Medium);
-            new_pet_display.render_with_status(frame, pet, show_detailed);
-            self.pet_display = Some(new_pet_display);
+            // Pet is awake - use normal PetDisplay
+            if let Some(ref mut pet_display) = self.pet_display {
+                // Ensure the pet display has the correct area
+                pet_display.update_area(area);
+                // Use detailed status rendering for larger sprite sizes
+                let show_detailed = matches!(render_config.pet_sprite_size, PetSpriteSize::Large | PetSpriteSize::Medium);
+                pet_display.render_with_status(frame, pet, show_detailed);
+            } else {
+                // Fallback to creating a new PetDisplay if none exists
+                let new_pet_display = PetDisplay::new(area).with_title("Pet");
+                let show_detailed = matches!(render_config.pet_sprite_size, PetSpriteSize::Large | PetSpriteSize::Medium);
+                new_pet_display.render_with_status(frame, pet, show_detailed);
+                self.pet_display = Some(new_pet_display);
+            }
         }
     }
 
