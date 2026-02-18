@@ -723,7 +723,8 @@ mod tests {
             assert!(matches!(input_action, InputAction::Quit | InputAction::Feed | InputAction::Play |
                 InputAction::Train | InputAction::Clean | InputAction::Sleep | InputAction::NavigateUp |
                 InputAction::NavigateDown | InputAction::NavigateLeft | InputAction::NavigateRight |
-                InputAction::Select | InputAction::Cancel | InputAction::Unknown));
+                InputAction::Select | InputAction::Cancel | InputAction::CycleStatsDisplayMode |
+                InputAction::ToggleDetailedView | InputAction::ShowHistoryView | InputAction::Unknown));
         }
 
         for c in 'A'..='Z' {
@@ -732,7 +733,8 @@ mod tests {
             assert!(matches!(input_action, InputAction::Quit | InputAction::Feed | InputAction::Play |
                 InputAction::Train | InputAction::Clean | InputAction::Sleep | InputAction::NavigateUp |
                 InputAction::NavigateDown | InputAction::NavigateLeft | InputAction::NavigateRight |
-                InputAction::Select | InputAction::Cancel | InputAction::Unknown));
+                InputAction::Select | InputAction::Cancel | InputAction::CycleStatsDisplayMode |
+                InputAction::ToggleDetailedView | InputAction::ShowHistoryView | InputAction::Unknown));
         }
 
         for c in '0'..='9' {

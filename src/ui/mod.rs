@@ -400,7 +400,6 @@ mod comprehensive_tui_tests {
 
         // Test various special key codes
         let special_keys = vec![
-            KeyCode::Tab,
             KeyCode::BackTab,
             KeyCode::Delete,
             KeyCode::Insert,
