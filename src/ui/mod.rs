@@ -41,6 +41,7 @@ pub use stats_panel::StatsPanel;
 pub use cooldown_display::{CooldownDisplay, CooldownDisplayMode, CooldownInfo};
 #[allow(unused_imports)]
 pub use death_screen::{DeathScreen, RestartOption, PetStats};
+#[allow(unused_imports)]
 pub use error_display::{ErrorDisplay, ErrorMessage, ErrorType, ErrorSeverity};
 pub use error_handler::{ErrorHandler, RecoveryResult};
 #[allow(unused_imports)]

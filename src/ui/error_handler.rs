@@ -24,6 +24,7 @@ pub enum RecoverableError {
     /// Permission denied for save operations - can suggest alternative save location
     SavePermissionDenied,
     /// Invalid action attempted - can provide action guidance
+    #[allow(dead_code)]
     InvalidAction,
     /// Action failed due to pet state - can suggest appropriate actions
     ActionFailed,
@@ -48,6 +49,7 @@ impl RecoverableError {
     }
 
     /// Get suggested recovery action for this error
+    #[allow(dead_code)]
     pub fn recovery_suggestion(&self) -> &'static str {
         match self {
             RecoverableError::SaveFileCorrupted => "Creating new game to continue",
@@ -72,6 +74,7 @@ impl RecoverableError {
     }
 
     /// Get the error severity level
+    #[allow(dead_code)]
     pub fn severity(&self) -> ErrorSeverity {
         match self {
             RecoverableError::SaveFileCorrupted | RecoverableError::SavePermissionDenied => ErrorSeverity::Critical,
@@ -96,8 +99,10 @@ pub enum RecoveryResult {
 #[derive(Debug, Clone)]
 struct RecoveryAttempt {
     error: RecoverableError,
+    #[allow(dead_code)]
     result: RecoveryResult,
     timestamp: Instant,
+    #[allow(dead_code)]
     attempt_count: usize,
 }
 
@@ -140,6 +145,7 @@ impl ErrorHandler {
     }
 
     /// Create an error handler with custom error display area
+    #[allow(dead_code)]
     pub fn with_display_area(area: ratatui::layout::Rect) -> Self {
         let error_display = ErrorDisplay::default(area);
 
@@ -156,22 +162,26 @@ impl ErrorHandler {
     }
 
     /// Update the display area for error messages
+    #[allow(dead_code)]
     pub fn set_display_area(&mut self, area: ratatui::layout::Rect) {
         self.error_display.set_area(area);
     }
 
     /// Get the current display area
+    #[allow(dead_code)]
     pub fn get_display_area(&self) -> ratatui::layout::Rect {
         self.error_display.get_area()
     }
 
     /// Set whether the error handler is active
+    #[allow(dead_code)]
     pub fn set_active(&mut self, active: bool) {
         self.active = active;
         self.error_display.set_visible(active);
     }
 
     /// Check if the error handler is active
+    #[allow(dead_code)]
     pub fn is_active(&self) -> bool {
         self.active
     }
@@ -203,6 +213,7 @@ impl ErrorHandler {
     }
 
     /// Handle an action validation error
+    #[allow(dead_code)]
     pub fn handle_action_validation_error(&mut self, result: &ActionValidationResult) -> RecoveryResult {
         if let Some(error_message) = ErrorMessage::from_action_validation(result) {
             self.add_error(error_message);
@@ -373,21 +384,25 @@ impl ErrorHandler {
     }
 
     /// Clear all current error messages
+    #[allow(dead_code)]
     pub fn clear_errors(&mut self) {
         self.error_display.clear_errors();
     }
 
     /// Check if there are any active errors
+    #[allow(dead_code)]
     pub fn has_errors(&self) -> bool {
         self.error_display.has_errors()
     }
 
     /// Get the current error messages
+    #[allow(dead_code)]
     pub fn get_errors(&self) -> &[ErrorMessage] {
         self.error_display.get_errors()
     }
 
     /// Get error handler statistics for debugging
+    #[allow(dead_code)]
     pub fn get_stats(&self) -> ErrorHandlerStats {
         ErrorHandlerStats {
             total_errors: self.error_history.len(),
@@ -426,6 +441,7 @@ impl ErrorHandler {
     }
 
     /// Handle comprehensive error recovery with full system coordination
+    #[allow(dead_code)]
     pub fn handle_comprehensive_error_recovery(
         &mut self,
         pet: &mut Pet,
@@ -478,6 +494,7 @@ impl Default for ErrorHandler {
 
 /// Statistics about error handler performance and state
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct ErrorHandlerStats {
     pub total_errors: usize,
     pub active_errors: usize,
