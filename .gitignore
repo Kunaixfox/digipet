@@ -1,2 +1,19 @@
-/target
+# Rust build artifacts
+/target/
+
+# Debug symbols (Windows)
+*.pdb
+
+# Temporary test output files
+test_output.txt
+test_results.txt
+test_debug.rs
+
+# Coverage reports (generated, not source)
+COVERAGE_REPORT.md
+
+# Dev workflow config
 .devflow/
+
+# Claude Code local config
+.claude/
